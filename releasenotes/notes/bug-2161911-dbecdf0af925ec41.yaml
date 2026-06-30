@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    `Bug 2161911 <https://bugs.launchpad.net/watcher/+bug/2161911>`_: Fixed
+    the ``X-Show-Deleted`` header does not recognize the provided value. Now
+    only ``1``, ``t``, ``true``, ``on``, ``y`` and ``yes`` are treated as
+    ``True`` (case-insensitive), and other than them are treated as ``False``.

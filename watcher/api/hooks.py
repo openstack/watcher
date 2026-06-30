@@ -17,6 +17,7 @@
 from http import HTTPStatus
 
 from oslo_config import cfg
+from oslo_utils import strutils
 from pecan import hooks
 
 from watcher.common import context
@@ -26,9 +27,12 @@ class ContextHook(hooks.PecanHook):
     """Configures a request context and attaches it to the request."""
 
     def before(self, state):
+        show_deleted = strutils.bool_from_string(
+            state.request.headers.get('X-Show-Deleted')
+        )
         state.request.context = context.RequestContext.from_environ(
             state.request.environ,
-            show_deleted=state.request.headers.get('X-Show-Deleted'),
+            show_deleted=show_deleted,
             auth_token_info=state.request.environ.get('keystone.token_info'),
         )
 

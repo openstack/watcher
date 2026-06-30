@@ -113,14 +113,21 @@ class TestListAction(api_base.FunctionalTest):
     def test_list_soft_deleted(self):
         action = obj_utils.create_test_action(self.context, parents=None)
         action.soft_delete()
-        response = self.get_json(
-            '/actions', headers={'X-Show-Deleted': 'True'}
-        )
-        self.assertEqual(action.uuid, response['actions'][0]["uuid"])
-        self._assert_action_fields(response['actions'][0])
+        for deleted in ['true', 'True', 't', '1', 'on', 'y']:
+            response = self.get_json(
+                '/actions', headers={'X-Show-Deleted': deleted}
+            )
+            self.assertEqual(action.uuid, response['actions'][0]["uuid"])
+            self._assert_action_fields(response['actions'][0])
 
         response = self.get_json('/actions')
         self.assertEqual([], response['actions'])
+
+        for deleted in ['false', 'False', 'invalid', '']:
+            response = self.get_json(
+                '/actions', headers={'X-Show-Deleted': deleted}
+            )
+            self.assertEqual([], response['actions'])
 
     def test_show(self):
         action = obj_utils.create_test_action(self.context, parents=None)
@@ -174,17 +181,26 @@ class TestListAction(api_base.FunctionalTest):
     def test_show_soft_deleted(self):
         action = obj_utils.create_test_action(self.context, parents=None)
         action.soft_delete()
-        response = self.get_json(
-            '/actions/{}'.format(action['uuid']),
-            headers={'X-Show-Deleted': 'True'},
-        )
-        self.assertEqual(action.uuid, response['uuid'])
-        self._assert_action_fields(response)
+        for deleted in ['true', 'True', 't', '1', 'on', 'y']:
+            response = self.get_json(
+                '/actions/{}'.format(action['uuid']),
+                headers={'X-Show-Deleted': deleted},
+            )
+            self.assertEqual(action.uuid, response['uuid'])
+            self._assert_action_fields(response)
 
         response = self.get_json(
             '/actions/{}'.format(action['uuid']), expect_errors=True
         )
         self.assertEqual(HTTPStatus.NOT_FOUND, response.status_int)
+
+        for deleted in ['false', 'False', 'invalid', '']:
+            response = self.get_json(
+                '/actions/{}'.format(action['uuid']),
+                headers={'X-Show-Deleted': deleted},
+                expect_errors=True,
+            )
+            self.assertEqual(HTTPStatus.NOT_FOUND, response.status_int)
 
     def test_list_detail(self):
         action = obj_utils.create_test_action(self.context, parents=None)
@@ -195,14 +211,21 @@ class TestListAction(api_base.FunctionalTest):
     def test_list_detail_soft_deleted(self):
         action = obj_utils.create_test_action(self.context, parents=None)
         action.soft_delete()
-        response = self.get_json(
-            '/actions/detail', headers={'X-Show-Deleted': 'True'}
-        )
-        self.assertEqual(action.uuid, response['actions'][0]["uuid"])
-        self._assert_action_fields(response['actions'][0])
+        for deleted in ['true', 'True', 't', '1', 'on', 'y']:
+            response = self.get_json(
+                '/actions/detail', headers={'X-Show-Deleted': deleted}
+            )
+            self.assertEqual(action.uuid, response['actions'][0]["uuid"])
+            self._assert_action_fields(response['actions'][0])
 
         response = self.get_json('/actions/detail')
         self.assertEqual([], response['actions'])
+
+        for deleted in ['false', 'False', 'invalid', '']:
+            response = self.get_json(
+                '/actions/detail', headers={'X-Show-Deleted': deleted}
+            )
+            self.assertEqual([], response['actions'])
 
     def test_show_detail(self):
         action = obj_utils.create_test_action(self.context, parents=None)
