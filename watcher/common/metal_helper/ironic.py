@@ -15,6 +15,7 @@
 
 from oslo_log import log
 
+from watcher.common import exception
 from watcher.common.metal_helper import base
 from watcher.common.metal_helper import constants as metal_constants
 
@@ -62,11 +63,29 @@ class IronicHelper(base.BaseMetalHelper):
             self._cached_client = self._osc.ironic()
         return self._cached_client
 
-    def list_compute_nodes(self):
+    def list_compute_nodes(self, with_servers=False):
+        """Get a list of IronicNodes
+
+        :param with_servers: If true, include information about servers per
+            hypervisor
+        """
         out_list = []
         # TODO(lpetrut): consider using "detailed=True" instead of making
         # an additional GET request per node
         node_list = self._client.node.list()
+
+        # NOTE(jgilaber): the servers information can only be fetched by
+        # listing the hypervisors with the 'with_servers' option set.
+        # Retrieve the listing once and match the ironic nodes locally
+        # instead of fetching it once per node.
+        compute_nodes = None
+        if with_servers:
+            compute_nodes = {
+                compute_node.uuid: compute_node
+                for compute_node in self.nova_client.get_compute_node_list(
+                    filter_ironic_nodes=False, with_servers=True
+                )
+            }
 
         for node in node_list:
             node_info = self._client.node.get(node.uuid)
@@ -78,24 +97,36 @@ class IronicHelper(base.BaseMetalHelper):
                 )
                 continue
 
-            hypervisor_node = self.nova_client.get_compute_node_by_uuid(
-                hypervisor_id
-            )
-            if hypervisor_node is None:
-                LOG.warning('Cannot find hypervisor %s', hypervisor_id)
-                continue
+            if compute_nodes is not None:
+                hypervisor = compute_nodes.get(hypervisor_id)
+                if hypervisor is None:
+                    LOG.warning('Cannot find hypervisor %s', hypervisor_id)
+                    continue
+            else:
+                try:
+                    hypervisor = self.nova_client.get_compute_node_by_uuid(
+                        hypervisor_id
+                    )
+                except exception.ComputeResourceNotFound:
+                    LOG.warning('Cannot find hypervisor %s', hypervisor_id)
+                    continue
 
-            out_node = IronicNode(node, hypervisor_node, self._client)
+            out_node = IronicNode(node, hypervisor, self._client)
             out_list.append(out_node)
 
         return out_list
 
-    def get_node(self, node_id):
+    def get_node(self, node_id, with_servers=False):
+        """Get an IronicNode by node id
+
+        :param with_servers: If true, include information about servers per
+            hypervisor
+        """
         ironic_node = self._client.node.get(node_id)
         compute_node_id = ironic_node.extra.get('compute_node_id')
         if compute_node_id:
             compute_node = self.nova_client.get_compute_node_by_uuid(
-                compute_node_id
+                compute_node_id, with_servers=with_servers
             )
         else:
             compute_node = None

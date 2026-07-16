@@ -92,22 +92,23 @@ class ChangeNodePowerState(base.BaseAction):
             )
 
         metal_helper = metal_helper_factory.get_helper(self.osc)
-        node = metal_helper.get_node(self.node_uuid)
+        node = metal_helper.get_node(self.node_uuid, with_servers=True)
         current_state = node.get_power_state()
 
         if state == current_state.value:
             return True
 
         if state == metal_constants.PowerState.OFF.value:
-            compute_node = node.get_hypervisor_node().to_dict()
-            if compute_node['running_vms'] == 0:
+            compute_node = node.get_hypervisor_node()
+            running_vms = len(compute_node.servers or [])
+            if running_vms == 0:
                 node.set_power_state(state)
             else:
                 LOG.warning(
                     "Compute node %s has %s running vms and will "
                     "NOT be shut off.",
-                    compute_node["hypervisor_hostname"],
-                    compute_node['running_vms'],
+                    compute_node.hypervisor_hostname,
+                    running_vms,
                 )
                 return False
         else:

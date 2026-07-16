@@ -17,6 +17,7 @@ from unittest import mock
 
 import fixtures
 
+from watcher.common import exception
 from watcher.common.metal_helper import constants as m_constants
 from watcher.common.metal_helper import ironic
 from watcher.tests.unit import base
@@ -103,7 +104,7 @@ class TestIronicHelper(base.TestCase):
         self._mock_ironic_client.node.get.side_effect = mock_machines
         self._mock_nova_client.get_compute_node_by_uuid.side_effect = (
             mock_hypervisor,
-            None,
+            exception.ComputeResourceNotFound,
         )
 
         out_nodes = self._helper.list_compute_nodes()
@@ -115,6 +116,50 @@ class TestIronicHelper(base.TestCase):
         self.assertEqual(mock_machines[0], out_node._ironic_node)
         self.assertEqual(self._mock_ironic_client, out_node._ironic_client)
 
+    def test_list_compute_nodes_with_servers(self):
+        mock_machines = [
+            mock.Mock(
+                extra=dict(compute_node_id=mock.sentinel.compute_node_id)
+            ),
+            mock.Mock(
+                extra=dict(compute_node_id=mock.sentinel.compute_node_id2)
+            ),
+            mock.Mock(
+                extra=dict(compute_node_id=mock.sentinel.compute_node_id3)
+            ),
+            mock.Mock(extra=dict()),
+        ]
+        mock_hypervisor = mock.Mock(uuid=mock.sentinel.compute_node_id)
+        mock_hypervisor2 = mock.Mock(uuid=mock.sentinel.compute_node_id2)
+
+        self._mock_ironic_client.node.list.return_value = mock_machines
+        self._mock_ironic_client.node.get.side_effect = mock_machines
+        # the third machine references a hypervisor missing from the listing
+        self._mock_nova_client.get_compute_node_list.return_value = [
+            mock_hypervisor,
+            mock_hypervisor2,
+        ]
+
+        out_nodes = self._helper.list_compute_nodes(with_servers=True)
+
+        # the hypervisors are fetched with a single listing request instead
+        # of one request per node, and nodes without a matching hypervisor
+        # are skipped
+        self.assertEqual(2, len(out_nodes))
+        self._mock_nova_client.get_compute_node_list.assert_called_once_with(
+            filter_ironic_nodes=False, with_servers=True
+        )
+        self._mock_nova_client.get_compute_node_by_uuid.assert_not_called()
+
+        out_node = out_nodes[0]
+        self.assertIsInstance(out_node, ironic.IronicNode)
+        self.assertEqual(mock_hypervisor, out_node._nova_node)
+        self.assertEqual(mock_machines[0], out_node._ironic_node)
+
+        out_node = out_nodes[1]
+        self.assertEqual(mock_hypervisor2, out_node._nova_node)
+        self.assertEqual(mock_machines[1], out_node._ironic_node)
+
     def test_get_node(self):
         mock_machine = mock.Mock(
             extra=dict(compute_node_id=mock.sentinel.compute_node_id)
@@ -125,7 +170,9 @@ class TestIronicHelper(base.TestCase):
 
         get_compute_node = self._mock_nova_client.get_compute_node_by_uuid
         self.assertEqual(get_compute_node.return_value, out_node._nova_node)
-        get_compute_node.assert_called_once_with(mock.sentinel.compute_node_id)
+        get_compute_node.assert_called_once_with(
+            mock.sentinel.compute_node_id, with_servers=False
+        )
         self.assertEqual(self._mock_ironic_client, out_node._ironic_client)
         self.assertEqual(mock_machine, out_node._ironic_node)
 

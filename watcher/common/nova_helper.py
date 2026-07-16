@@ -429,14 +429,20 @@ class NovaHelper(BaseConnectionMixin):
 
     @nova_retries
     @handle_nova_error("Compute node")
-    def get_compute_node_list(self, filter_ironic_nodes=True):
+    def get_compute_node_list(
+        self, filter_ironic_nodes=True, with_servers=False
+    ):
         """Get the list of compute nodes (hypervisors).
 
         :param filter_ironic_nodes: If True, exclude baremetal (ironic) nodes
             from the returned list. Defaults to True.
+        :param with_servers: If true, include information about servers per
+            hypervisor
         :returns: List of Hypervisor objects.
         """
-        hypervisors = self.connection.compute.hypervisors(details=True)
+        hypervisors = self.connection.compute.hypervisors(
+            details=True, with_servers=with_servers
+        )
         # filter out baremetal nodes from hypervisors
         compute_nodes = [
             Hypervisor.from_openstacksdk(node) for node in hypervisors
@@ -498,13 +504,29 @@ class NovaHelper(BaseConnectionMixin):
 
     @nova_retries
     @handle_nova_error("Compute node")
-    def get_compute_node_by_uuid(self, node_uuid):
+    def get_compute_node_by_uuid(self, node_uuid, with_servers=False):
         """Get compute node by uuid
 
         :param node_uuid: hypervisor id as uuid after microversion 2.53
-        :returns: Hypervisor wrapper object if found, None if not found
+        :param with_servers: If true, include information about servers per
+            hypervisor
+        :returns: Hypervisor wrapper object
+        :raises: ComputeNodeNotFound if with_servers is set and no hypervisor
+            matches the given uuid, ComputeResourceNotFound otherwise
         """
-        hypervisor = self.connection.compute.get_hypervisor(node_uuid)
+        if with_servers:
+            # the get_hypervisor method does not return the hypervisor's
+            # servers information, we can get it by doing a scan of the
+            # hypervisor list with the 'with_servers' option set and matching
+            # by uuid
+            hypervisors = self.connection.compute.hypervisors(
+                details=True, with_servers=True, id=node_uuid
+            )
+            if hypervisors:
+                return Hypervisor.from_openstacksdk(hypervisors[0])
+            raise exception.ComputeNodeNotFound(name=node_uuid)
+        else:
+            hypervisor = self.connection.compute.get_hypervisor(node_uuid)
         return Hypervisor.from_openstacksdk(hypervisor)
 
     @nova_retries

@@ -142,6 +142,24 @@ class TestChangeNodePowerState(base.TestCase):
             m_constants.PowerState.OFF.value
         )
 
+    def test_execute_poweroff_target_with_running_vms(self):
+        self.action.input_parameters["state"] = (
+            m_constants.PowerState.OFF.value
+        )
+
+        # a node hosting running vms must not be powered off
+        mock_nodes = [
+            fake_metal_helper.get_mock_metal_node(
+                power_state=m_constants.PowerState.ON, running_vms=2
+            )
+        ]
+        self._metal_helper.get_node.side_effect = mock_nodes
+
+        result = self.action.execute()
+        self.assertFalse(result)
+
+        mock_nodes[0].set_power_state.assert_not_called()
+
     def test_revert_change_node_state_with_poweron_target(self):
         self.action.input_parameters["state"] = m_constants.PowerState.ON.value
 

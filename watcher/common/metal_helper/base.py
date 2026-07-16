@@ -75,9 +75,19 @@ class BaseMetalHelper(abc.ABC):
         return self._nova_client
 
     @abc.abstractmethod
-    def list_compute_nodes(self):
+    def list_compute_nodes(self, with_servers=False):
+        """List the compute nodes managed by the bare metal service.
+
+        :param with_servers: If true, include information about servers per
+            hypervisor
+        """
         pass
 
     @abc.abstractmethod
-    def get_node(self, node_id):
+    def get_node(self, node_id, with_servers=False):
+        """Get a node by its id.
+
+        :param with_servers: If true, include information about servers per
+            hypervisor
+        """
         pass

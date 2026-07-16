@@ -163,12 +163,10 @@ class SavingEnergy(base.SavingEnergyBaseStrategy):
 
         """
 
-        node_list = self.metal_helper.list_compute_nodes()
+        node_list = self.metal_helper.list_compute_nodes(with_servers=True)
         for node in node_list:
-            hypervisor_node = node.get_hypervisor_node().to_dict()
-
-            compute_service = hypervisor_node.get('service', None)
-            host_name = compute_service.get('host')
+            hypervisor_node = node.get_hypervisor_node()
+            host_name = hypervisor_node.service_host
             LOG.debug("Found hypervisor: %s", hypervisor_node)
             try:
                 self.compute_model.get_node_by_name(host_name)
@@ -179,17 +177,15 @@ class SavingEnergy(base.SavingEnergyBaseStrategy):
                 )
                 continue
 
-            if (
-                node.hv_up_when_powered_off
-                and hypervisor_node.get('state') != 'up'
-            ):
+            if node.hv_up_when_powered_off and hypervisor_node.state != 'up':
                 # filter nodes that are not in 'up' state
                 LOG.info(
                     "Ignoring node that isn't in 'up' state: %s", host_name
                 )
                 continue
             else:
-                if hypervisor_node['running_vms'] == 0:
+                running_vms = len(hypervisor_node.servers or [])
+                if running_vms == 0:
                     power_state = node.get_power_state()
                     if power_state == metal_constants.PowerState.ON:
                         self.free_poweron_node_pool.append(node)
