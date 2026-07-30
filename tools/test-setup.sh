@@ -45,6 +45,6 @@ sudo -H mysql -u root -p$DB_ROOT_PW -h localhost -e "
 
 # Now create our database.
 mysql -u $DB_USER -p$DB_PW -h 127.0.0.1 -e "
-    SET default_storage_engine=MYISAM;
+    SET default_storage_engine=InnoDB;
     DROP DATABASE IF EXISTS openstack_citest;
     CREATE DATABASE openstack_citest CHARACTER SET utf8;"
