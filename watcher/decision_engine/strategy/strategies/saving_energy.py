@@ -18,6 +18,7 @@
 
 import random
 
+from debtcollector import removals
 from oslo_log import log
 
 from watcher._i18n import _
@@ -30,6 +31,9 @@ from watcher.decision_engine.strategy.strategies import base
 LOG = log.getLogger(__name__)
 
 
+@removals.removed_class(
+    "SavingEnergy", version="2027.1", removal_version="2027.2"
+)
 class SavingEnergy(base.SavingEnergyBaseStrategy):
     """Saving Energy Strategy
 

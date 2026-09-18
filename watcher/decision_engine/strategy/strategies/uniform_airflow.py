@@ -16,6 +16,7 @@
 # limitations under the License.
 #
 
+from debtcollector import removals
 from oslo_log import log
 
 from watcher._i18n import _
@@ -26,6 +27,9 @@ from watcher.decision_engine.strategy.strategies import base
 LOG = log.getLogger(__name__)
 
 
+@removals.removed_class(
+    "UniformAirflow", version="2027.1", removal_version="2027.2"
+)
 class UniformAirflow(base.BaseStrategy):
     """[PoC]Uniform Airflow using live migration
 

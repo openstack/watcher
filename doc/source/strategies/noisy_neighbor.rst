@@ -2,6 +2,10 @@
 Noisy neighbor
 ==============
 
+.. deprecated:: 2025.2
+   This strategy is deprecated and will be removed in the 2027.2 release.
+   It relies on Last Level Cache metrics that are no longer available in Nova.
+
 Synopsis
 --------
 

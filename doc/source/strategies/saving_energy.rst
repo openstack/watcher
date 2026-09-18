@@ -2,6 +2,10 @@
 Saving Energy Strategy
 ======================
 
+.. deprecated:: 2027.1
+   This strategy is deprecated and will be removed in the 2027.2 release.
+   It has no integration test coverage and is not verified in CI.
+
 Synopsis
 --------
 

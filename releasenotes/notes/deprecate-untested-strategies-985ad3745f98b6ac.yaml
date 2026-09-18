@@ -1,0 +1,8 @@
+---
+deprecations:
+  - |
+    The ``outlet_temperature``, ``saving_energy`` and ``uniform_airflow``
+    strategies are deprecated and will be removed in the 2027.2 release.
+    These strategies have no integration test coverage, are not exercised by
+    any job in the CI pipeline, and depend on hardware telemetry that is not
+    generally available.
