@@ -1207,6 +1207,100 @@ class TestZoneMigration(
         )
         self.assertEqual(1, counter.total_count)
 
+    def test_execute_parallel_per_node_unlimited(self):
+        self.strategy.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "dst_node": "hostname_1"},
+            {"src_node": "hostname_2", "dst_node": "hostname_3"},
+        ]
+        self.input_parameters["parallel_per_node"] = -1
+
+        solution = self.strategy.execute()
+
+        migration_types = collections.Counter(
+            [
+                action.get('input_parameters')['migration_type']
+                for action in solution.actions
+            ]
+        )
+        # All 5 instances should be migrated with no per-node limit
+        # default is 2
+        self.assertEqual(5, migration_types.get("live", 0))
+
+    def test_execute_parallel_per_pool_unlimited(self):
+        self.input_parameters["parallel_per_pool"] = -1
+
+        self.add_volume_to_model(
+            host="src1@back1#pool1",
+            uuid=volume_uuid_mapping["volume_1"],
+            name="volume_1",
+        )
+        self.add_volume_to_model(
+            host="src1@back1#pool1",
+            uuid=volume_uuid_mapping["volume_2"],
+            name="volume_2",
+        )
+        self.add_volume_to_model(
+            host="src1@back1#pool1",
+            uuid=volume_uuid_mapping["volume_3"],
+            name="volume_3",
+        )
+
+        solution = self.strategy.execute()
+
+        migration_types = collections.Counter(
+            [
+                action.get('input_parameters')['migration_type']
+                for action in solution.actions
+            ]
+        )
+        # All 3 volumes should be migrated with no per-pool limit
+        # default is 2
+        self.assertEqual(3, migration_types.get("migrate", 0))
+
+    def test_execute_parallel_total_unlimited(self):
+        # Set all parallel limits to -1 (unlimited) to verify that more than
+        # the default total of 6 actions are generated.
+        self.input_parameters["parallel_total"] = -1
+        self.input_parameters["parallel_per_node"] = -1
+        self.input_parameters["parallel_per_pool"] = -1
+        # hostname_0 has 2 instances, hostname_2 has 3 instances: 5 migrations
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "dst_node": "hostname_1"},
+            {"src_node": "hostname_2", "dst_node": "hostname_3"},
+        ]
+        # 3 volume actions (2 migrate + 1 retype) → total 8, exceeds default 6
+        self.add_volume_to_model(
+            host="src1@back1#pool1",
+            uuid=volume_uuid_mapping["volume_1"],
+            name="volume_1",
+            volume_type="type1",
+        )
+        self.add_volume_to_model(
+            host="src1@back1#pool1",
+            uuid=volume_uuid_mapping["volume_2"],
+            name="volume_2",
+            volume_type="type1",
+        )
+        self.add_volume_to_model(
+            host="src2@back1#pool1",
+            uuid=volume_uuid_mapping["volume_3"],
+            name="volume_3",
+            volume_type="type2",
+        )
+
+        solution = self.strategy.execute()
+
+        # All 8 actions should be created (5 instance + 3 volume), which
+        # exceeds the default parallel_total of 6.
+        volume_actions = [
+            a for a in solution.actions if a['action_type'] == 'volume_migrate'
+        ]
+        instance_actions = [
+            a for a in solution.actions if a['action_type'] == 'migrate'
+        ]
+        self.assertEqual(3, len(volume_actions))
+        self.assertEqual(5, len(instance_actions))
+
     def test_execute_mixed_instances_volumes(self):
         self.add_volume_to_model(
             host="src1@back1#pool1",

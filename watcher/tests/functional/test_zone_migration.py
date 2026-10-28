@@ -1286,6 +1286,120 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
         self.assertEqual(1, len(migrate_actions))
         self.assertEqual('RECOMMENDED', ap['state'])
 
+    def test_parallel_total_unlimited(self):
+        """parallel_total=-1 removes the total number of actions cap.
+
+        Builds a storage topology with 10 volumes on a single source
+        pool and sets parallel_total=-1 (no limit) with a
+        parallel_per_pool high enough not to interfere.  All 10
+        volumes are planned, whereas the default parallel_total of 6
+        would truncate the plan to 6 actions.  Also verifies the audit
+        API accepts -1 for the parameter (JSON schema minimum).
+        """
+        storage_topology = (
+            topology.StorageTopology()
+            .add_storage_node('storage-src@backend1')
+            .add_storage_node('storage-dst@backend2')
+            .add_pool(
+                'storage-src@backend1#pool1',
+                total_capacity_gb=1000,
+                free_capacity_gb=500,
+                volume_backend_name='backend',
+            )
+            .add_pool(
+                'storage-dst@backend2#pool1',
+                total_capacity_gb=1000,
+                free_capacity_gb=1000,
+                volume_backend_name='backend',
+            )
+            .add_volume_type(
+                'type1', extra_specs={'volume_backend_name': 'backend'}
+            )
+            .add_volumes(
+                pools=['storage-src@backend1#pool1'],
+                count=10,
+                volume_type='type1',
+                size=10,
+                project_id=topology.DEFAULT_PROJECT_ID,
+            )
+        )
+        self.load_storage_topology(storage_topology)
+
+        actions, ap = self._run_audit(
+            {
+                'storage_pools': [
+                    {
+                        'src_pool': 'storage-src@backend1#pool1',
+                        'dst_pool': 'storage-dst@backend2#pool1',
+                    }
+                ],
+                'parallel_total': -1,
+                'parallel_per_pool': 10,
+                'parallel_per_node': 2,
+            }
+        )
+
+        vol_actions = [
+            a for a in actions if a['action_type'] == 'volume_migrate'
+        ]
+        self.assertEqual(10, len(vol_actions))
+        self.assertEqual('RECOMMENDED', ap['state'])
+        # 10 eligible and none dropped: total and pool limits are no-ops
+        self._assert_efficacy_indicators(ap, planned_volume=10, volume=10)
+
+    def test_parallel_unlimited_drains_compute_node(self):
+        """-1 for parallel_total and parallel_per_node drains a node.
+
+        Builds a topology with 8 ACTIVE instances on compute-src and
+        sets both parallel_total and parallel_per_node to -1 so no
+        action is dropped by parallelism constraints.
+        """
+        compute_topology = topology.ComputeTopology(
+            compute_nodes=list(COMPUTE_TOPOLOGY.compute_nodes),
+            aggregates=[
+                topology.Aggregate(
+                    id=1,
+                    name='all-hosts',
+                    hosts=['compute-src', 'compute-dst'],
+                )
+            ],
+        )
+        compute_topology.add_instances(
+            computes=['compute-src'],
+            count=8,
+            name_prefix='vm-drain',
+            vcpus=1,
+            memory=512,
+            disk=1,
+            state='active',
+        )
+        self.load_topology(compute_topology)
+
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {'src_node': 'compute-src', 'dst_node': 'compute-dst'}
+                ],
+                'parallel_total': -1,
+                'parallel_per_pool': 2,
+                'parallel_per_node': -1,
+            }
+        )
+
+        migrate_actions = [a for a in actions if a['action_type'] == 'migrate']
+        self.assertEqual(8, len(migrate_actions))
+        self.assertEqual(
+            {'vm-drain-%d' % i for i in range(1, 9)},
+            {a['input_parameters']['resource_name'] for a in migrate_actions},
+        )
+        for action in migrate_actions:
+            params = action['input_parameters']
+            self.assertEqual('live', params['migration_type'])
+            self.assertEqual('compute-dst', params['destination_node'])
+
+        self.assertEqual('RECOMMENDED', ap['state'])
+        self._assert_efficacy_indicators(ap, planned_live=8)
+
     def test_dst_node_omitted(self):
         """Omitting dst_node lets Nova auto-select the destination.
 
