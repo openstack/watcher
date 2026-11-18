@@ -41,6 +41,14 @@ class TestIronicHelper(base.TestCase):
         node.uuid = w_utils.generate_uuid()
         return node
 
+    def test_deprecated(self):
+        osc = clients.OpenStackClients()
+        p_ironic = mock.patch.object(osc, 'ironic')
+        p_ironic.start()
+        self.addCleanup(p_ironic.stop)
+        with self.assertWarns(DeprecationWarning):
+            ironic_helper.IronicHelper(osc=osc)
+
     def test_get_ironic_node_list(self):
         node1 = self.fake_ironic_node()
         self.ironic_util.ironic.node.list.return_value = [node1]

@@ -27,6 +27,12 @@ IRONIC_CLIENT_OPTS = [
         'api_version',
         default='1',
         help='Version of Ironic API to use in ironicclient.',
+        deprecated_for_removal=True,
+        deprecated_since='2027.1',
+        deprecated_reason=(
+            'The Ironic integration is deprecated and will be removed '
+            'in the 2027.2 release.'
+        ),
     ),
     cfg.StrOpt(
         'endpoint_type',
@@ -40,11 +46,23 @@ IRONIC_CLIENT_OPTS = [
             'adminURL',
         ],
         help='Type of endpoint to use in ironicclient.',
+        deprecated_for_removal=True,
+        deprecated_since='2027.1',
+        deprecated_reason=(
+            'The Ironic integration is deprecated and will be removed '
+            'in the 2027.2 release.'
+        ),
     ),
     cfg.StrOpt(
         'region_name',
         help='Region in Identity service catalog to use for '
         'communication with the OpenStack service.',
+        deprecated_for_removal=True,
+        deprecated_since='2027.1',
+        deprecated_reason=(
+            'The Ironic integration is deprecated and will be removed '
+            'in the 2027.2 release.'
+        ),
     ),
 ]
 

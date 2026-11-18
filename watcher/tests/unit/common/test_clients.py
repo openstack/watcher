@@ -11,18 +11,29 @@
 # under the License.
 
 
+import sys
+import unittest
+
 from unittest import mock
 
 from gnocchiclient import client as gnclient
 from gnocchiclient.v1 import client as gnclient_v1
-from ironicclient import client as irclient
-from ironicclient.v1 import client as irclient_v1
 from keystoneauth1 import loading as ka_loading
 
 from watcher import conf
 from watcher.common import clients
 from watcher.common import context
+from watcher.common import exception
 from watcher.tests.unit import base
+
+
+try:
+    from ironicclient import client as irclient
+    from ironicclient.v1 import client as irclient_v1
+
+    IRONICCLIENT_INSTALLED = True
+except ImportError:
+    IRONICCLIENT_INSTALLED = False
 
 
 CONF = conf.CONF
@@ -149,55 +160,115 @@ class TestClients(TestBaseClients):
         gnocchi_cached = osc.gnocchi()
         self.assertEqual(gnocchi, gnocchi_cached)
 
-    @mock.patch.object(irclient, 'Client')
-    @mock.patch.object(clients.OpenStackClients, 'session')
-    def test_clients_ironic(self, mock_session, mock_call):
-        ironic_url = 'http://localhost:6385/'
-        mock_session.get_endpoint.return_value = ironic_url
+
+@unittest.skipUnless(
+    IRONICCLIENT_INSTALLED, 'python-ironicclient is not installed'
+)
+class TestIronicClients(TestBaseClients):
+    """Ironic client tests that require python-ironicclient.
+
+    python-ironicclient is an optional dependency since the Ironic
+    integration was deprecated, so these tests only run when the
+    package is available in the environment.
+    """
+
+    def _get_osc_with_mocked_session(self, mock_session):
+        mock_session.get_endpoint.return_value = 'http://localhost:6385/'
         osc = clients.OpenStackClients()
         osc._ironic = None
-        osc.ironic()
-        mock_call.assert_called()
+        return osc
 
-    @mock.patch.object(clients.OpenStackClients, 'session')
-    def test_clients_ironic_diff_vers(self, mock_session):
-        ironic_url = 'http://localhost:6385/'
-        mock_session.get_endpoint.return_value = ironic_url
-        CONF.set_override('api_version', '1', group='ironic_client')
+    def test_clients_ironic(self):
+        with (
+            mock.patch.object(irclient, 'Client') as mock_call,
+            mock.patch.object(
+                clients.OpenStackClients, 'session'
+            ) as mock_session,
+        ):
+            osc = self._get_osc_with_mocked_session(mock_session)
+            osc.ironic()
+            mock_call.assert_called()
+
+    def test_clients_ironic_diff_vers(self):
+        with mock.patch.object(
+            clients.OpenStackClients, 'session'
+        ) as mock_session:
+            osc = self._get_osc_with_mocked_session(mock_session)
+            CONF.set_override('api_version', '1', group='ironic_client')
+            osc.ironic()
+            self.assertEqual(irclient_v1.Client, type(osc.ironic()))
+
+    def test_clients_ironic_diff_endpoint(self):
+        with mock.patch.object(
+            clients.OpenStackClients, 'session'
+        ) as mock_session:
+            osc = self._get_osc_with_mocked_session(mock_session)
+            osc.ironic()
+            mock_session.get_endpoint.assert_called_with(
+                interface='publicURL',
+                region_name=None,
+                service_type='baremetal',
+            )
+
+            CONF.set_override(
+                'endpoint_type', 'internalURL', group='ironic_client'
+            )
+            osc._ironic = None
+            osc.ironic()
+            mock_session.get_endpoint.assert_called_with(
+                interface='internalURL',
+                region_name=None,
+                service_type='baremetal',
+            )
+
+    def test_clients_ironic_cached(self):
+        with mock.patch.object(
+            clients.OpenStackClients, 'session'
+        ) as mock_session:
+            osc = self._get_osc_with_mocked_session(mock_session)
+            ironic = osc.ironic()
+            ironic_cached = osc.ironic()
+            self.assertEqual(ironic, ironic_cached)
+
+    def test_clients_ironic_deprecation_warning(self):
+        with mock.patch.object(
+            clients.OpenStackClients, 'session'
+        ) as mock_session:
+            osc = self._get_osc_with_mocked_session(mock_session)
+            with self.assertWarns(DeprecationWarning):
+                osc.ironic()
+
+
+class TestIronicClientsNotInstalled(TestBaseClients):
+    """Ironic client behavior when python-ironicclient is not installed.
+
+    The Ironic integration is deprecated and python-ironicclient is an
+    optional dependency, so the client wrapper must raise a clear error
+    guiding operators to install it explicitly.
+    """
+
+    def test_clients_ironic_missing_dependency(self):
         osc = clients.OpenStackClients()
         osc._ironic = None
-        osc.ironic()
-        self.assertEqual(irclient_v1.Client, type(osc.ironic()))
+        with mock.patch.dict(
+            sys.modules, {'ironicclient': None, 'ironicclient.client': None}
+        ):
+            ex = self.assertRaises(exception.UnsupportedError, osc.ironic)
+        self.assertIn('python-watcher[ironic]', str(ex))
+        self.assertIn('python-ironicclient', str(ex))
+        self.assertIsInstance(ex.__cause__, ImportError)
 
-    @mock.patch.object(clients.OpenStackClients, 'session')
-    def test_clients_ironic_diff_endpoint(self, mock_session):
-        ironic_url = 'http://localhost:6385/'
-        mock_session.get_endpoint.return_value = ironic_url
+    def test_clients_ironic_deprecation_warning_before_error(self):
         osc = clients.OpenStackClients()
         osc._ironic = None
-        osc.ironic()
-        mock_session.get_endpoint.assert_called_with(
-            interface='publicURL', region_name=None, service_type='baremetal'
-        )
-
-        CONF.set_override(
-            'endpoint_type', 'internalURL', group='ironic_client'
-        )
-        osc._ironic = None
-        osc.ironic()
-        mock_session.get_endpoint.assert_called_with(
-            interface='internalURL', region_name=None, service_type='baremetal'
-        )
-
-    @mock.patch.object(clients.OpenStackClients, 'session')
-    def test_clients_ironic_cached(self, mock_session):
-        ironic_url = 'http://localhost:6385/'
-        mock_session.get_endpoint.return_value = ironic_url
-        osc = clients.OpenStackClients()
-        osc._ironic = None
-        ironic = osc.ironic()
-        ironic_cached = osc.ironic()
-        self.assertEqual(ironic, ironic_cached)
+        with mock.patch.dict(
+            sys.modules, {'ironicclient': None, 'ironicclient.client': None}
+        ):
+            # The deprecation warning is emitted before the optional
+            # dependency is loaded, so operators hitting the error are
+            # still informed about the deprecation.
+            with self.assertWarns(DeprecationWarning):
+                self.assertRaises(exception.UnsupportedError, osc.ironic)
 
 
 class TestGetSDKConnection(TestBaseClients):

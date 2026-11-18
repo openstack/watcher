@@ -14,6 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from debtcollector import removals
 from oslo_log import log
 
 from watcher.common import exception
@@ -27,11 +28,25 @@ from watcher.decision_engine.scope import baremetal as baremetal_scope
 LOG = log.getLogger(__name__)
 
 
+@removals.removed_class(
+    "BaremetalClusterDataModelCollector",
+    message=(
+        "The Ironic integration is deprecated. To keep using it, "
+        "install 'python-watcher[ironic]' or add "
+        "'python-ironicclient' to your environment."
+    ),
+    version="2027.1",
+    removal_version="2027.2",
+)
 class BaremetalClusterDataModelCollector(base.BaseClusterDataModelCollector):
     """Baremetal cluster data model collector
 
     The Baremetal cluster data model collector creates an in-memory
     representation of the resources exposed by the baremetal service.
+
+    .. deprecated:: 2027.1
+       The Ironic integration is deprecated and will be removed in the
+       2027.2 release.
     """
 
     @property

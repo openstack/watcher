@@ -344,6 +344,19 @@
     name: watcher-tempest-functional
     parent: watcher-tempest-base
 
+- job:
+    name: watcher-tox-py314-ironic
+    parent: openstack-tox-py314
+    description: |
+      Python 3.14 unit tests run with the optional 'ironic' extra
+      installed. python-ironicclient became an optional dependency
+      when the Ironic integration was deprecated, so the unit tests
+      that require it are skipped in the regular unit jobs; this job
+      runs them.
+    vars:
+      tox_environment:
+        WATCHER_EXTRAS: ironic
+
 - project:
     queue: watcher
     templates:
@@ -356,6 +369,7 @@
       jobs:
         - openstack-tox-py314:
             voting: true
+        - watcher-tox-py314-ironic
         - watcher-grenade
         - watcher-grenade-skip-level-always
         - watcher-tempest-api-ipv6-only
@@ -377,6 +391,7 @@
       jobs:
         - openstack-tox-py314:
             voting: true
+        - watcher-tox-py314-ironic
         - watcher-grenade
         - watcher-grenade-skip-level-always
         - watcher-tempest-api-ipv6-only

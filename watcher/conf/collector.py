@@ -32,7 +32,8 @@ Supported in-tree collectors include:
 
 * ``compute`` - data model collector for nova
 * ``storage`` - data model collector for cinder
-* ``baremetal`` - data model collector for ironic
+* ``baremetal`` - data model collector for ironic (deprecated, to be
+  removed in the 2027.2 release)
 
 Custom data model collector plugins can be defined with the
 ``watcher_cluster_data_model_collectors`` extension point.

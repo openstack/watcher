@@ -16,7 +16,6 @@ import debtcollector
 import microversion_parse
 
 from gnocchiclient import client as gnclient
-from ironicclient import client as irclient
 from keystoneauth1 import loading as ka_loading
 from keystoneauth1 import session as ka_session
 from openstack import connection
@@ -172,17 +171,28 @@ class OpenStackClients:
         if self._ironic:
             return self._ironic
 
-        # NOTE(dviroel): This integration is classified as Experimental due to
-        # the lack of documentation and CI testing. It can be marked as
-        # supported or deprecated in future releases, based on improvements.
+        # NOTE(jgilaber): This integration is deprecated due to the lack of
+        # test coverage and limited usage across deployments. It will be
+        # removed in the 2027.2 release.
         debtcollector.deprecate(
             (
-                "Ironic is an experimental integration and may be "
-                "deprecated in future releases."
+                "Ironic integration is deprecated and it will be "
+                "removed in the 2027.2 release."
             ),
-            version="2025.2",
-            category=PendingDeprecationWarning,
+            version="2027.1",
+            category=DeprecationWarning,
         )
+
+        try:
+            from ironicclient import client as irclient
+        except ImportError as e:
+            message = (
+                "Ironic client is not installed. The Ironic integration "
+                "is deprecated and will be removed in the 2027.2 release. "
+                "Install 'python-watcher[ironic]' or add "
+                "'python-ironicclient' to your environment to keep using it."
+            )
+            raise exception.UnsupportedError(message) from e
 
         ironicclient_version = self._get_client_option('ironic', 'api_version')
         endpoint_type = self._get_client_option('ironic', 'endpoint_type')

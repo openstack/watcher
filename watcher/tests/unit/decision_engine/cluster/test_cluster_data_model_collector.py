@@ -165,6 +165,17 @@ class TestBareMetalDataModelCollector(test_base.TestCase):
         collector._data_model_scope = None
         self.assertIsNone(collector.execute())
 
+    def test_deprecated(self):
+        m_config = mock.Mock()
+        # The collector is a singleton, so drop the cached instance to
+        # ensure that __init__, and with it the deprecation warning,
+        # runs again.
+        type(ironic.BaremetalClusterDataModelCollector)._instances.pop(
+            ironic.BaremetalClusterDataModelCollector, None
+        )
+        with self.assertWarns(DeprecationWarning):
+            ironic.BaremetalClusterDataModelCollector(config=m_config)
+
     def test_notification_endpoints_returns_empty_list(self):
         m_config = mock.Mock()
         collector = ironic.BaremetalClusterDataModelCollector(config=m_config)

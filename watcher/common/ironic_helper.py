@@ -16,6 +16,7 @@
 # limitations under the License.
 #
 
+from debtcollector import removals
 from oslo_log import log
 
 from watcher.common import clients
@@ -26,6 +27,16 @@ from watcher.common import utils
 LOG = log.getLogger(__name__)
 
 
+@removals.removed_class(
+    "IronicHelper",
+    message=(
+        "The Ironic integration is deprecated. To keep using it, "
+        "install 'python-watcher[ironic]' or add "
+        "'python-ironicclient' to your environment."
+    ),
+    version="2027.1",
+    removal_version="2027.2",
+)
 class IronicHelper:
     def __init__(self, osc=None):
         """:param osc: an OpenStackClients instance"""
