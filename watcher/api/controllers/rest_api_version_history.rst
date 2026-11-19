@@ -13,12 +13,19 @@ microversions.
 
 A user can specify a header in the API request::
 
-  OpenStack-API-Version: infra-optim <version>
+  OpenStack-API-Version: resource-optimization <version>
 
 where ``<version>`` is any valid api version for this API.
+``resource-optimization`` is the authoritative OpenStack service type for
+Watcher. The legacy alias ``infra-optim`` is also accepted for backwards
+compatibility::
 
-If no version is specified then the API will behave as if version 1.0
-was requested.
+  OpenStack-API-Version: infra-optim <version>
+
+The response ``OpenStack-API-Version`` header echoes the service type used
+in the request. When no header is supplied, the API behaves as if version
+1.0 was requested and the response reports the legacy ``infra-optim``
+service type.
 
 1.1
 ---

@@ -63,6 +63,23 @@ class WatcherGabbiFixture(gabbi_fixture.GabbiFixture):
         self.env.cleanUp()
 
 
+class WatcherApiGabbiFixture(gabbi_fixture.GabbiFixture):
+    """Set up only the API environment for request/response tests.
+
+    Tests that only exercise API routing, headers, and version handling
+    do not need the decision engine or applier running.
+    """
+
+    def start_fixture(self):
+        self.env = WatcherEnvironment(
+            start_de=False, start_applier=False, log_name='gabbi-api'
+        )
+        self.env.setUp()
+
+    def stop_fixture(self):
+        self.env.cleanUp()
+
+
 class _GabbiTopologyFixtureBase(gabbi_fixture.GabbiFixture):
     """Base fixture for gabbi tests that need emulated Nova/Placement APIs.
 

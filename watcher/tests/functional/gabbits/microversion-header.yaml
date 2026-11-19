@@ -1,0 +1,78 @@
+# Verify that OpenStack-API-Version is parsed and applied.
+#
+# The v1 root is version-sensitive: the data_model link appears at 1.3
+# and the webhooks link at 1.4. Requesting 1.4 with either the
+# authoritative resource-optimization service type or the legacy
+# infra-optim alias must apply 1.4 and echo the service type used.
+
+fixtures:
+  - WatcherApiGabbiFixture
+
+defaults:
+  request_headers:
+    x-auth-token: fake-token
+    x-user-id: bbbbbbbb-1111-2222-3333-444444444444
+    x-project-id: aaaaaaaa-1111-2222-3333-444444444444
+    x-roles: admin
+    accept: application/json
+
+tests:
+
+  - name: resource-optimization version applied and echoed
+    GET: /
+    request_headers:
+      openstack-api-version: resource-optimization 1.4
+    status: 200
+    response_headers:
+      openstack-api-version: resource-optimization 1.4
+      vary: OpenStack-API-Version
+    response_json_paths:
+      $.data_model.`len`: 2
+      $.webhooks.`len`: 2
+
+  - name: infra-optim version applied and echoed
+    GET: /
+    request_headers:
+      openstack-api-version: infra-optim 1.4
+    status: 200
+    response_headers:
+      openstack-api-version: infra-optim 1.4
+      vary: OpenStack-API-Version
+    response_json_paths:
+      $.data_model.`len`: 2
+      $.webhooks.`len`: 2
+
+  - name: resource-optimization latest resolves and is echoed
+    GET: /
+    request_headers:
+      openstack-api-version: resource-optimization latest
+    status: 200
+    response_headers:
+      openstack-api-version: /^resource-optimization 1\.\d+$/
+    response_json_paths:
+      $.data_model.`len`: 2
+      $.webhooks.`len`: 2
+
+  - name: no header uses legacy 1.0
+    GET: /
+    status: 200
+    response_headers:
+      openstack-api-version: infra-optim 1.0
+
+  - name: unsupported resource-optimization version rejected
+    GET: /
+    request_headers:
+      openstack-api-version: resource-optimization 1.999
+    status: 406
+    response_headers:
+      openstack-api-minimum-version: '1.0'
+    response_strings:
+      - Version 1.999 was requested but the minor version is not supported
+
+  - name: unknown service type is ignored
+    GET: /
+    request_headers:
+      openstack-api-version: compute 1.7
+    status: 200
+    response_headers:
+      openstack-api-version: infra-optim 1.0

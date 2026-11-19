@@ -293,8 +293,10 @@ class Controller(rest.RestController):
 
         # assert that requested version is supported
         self._check_version(v, pecan.response.headers)
+        # Echo the service type used in the request. When no supported
+        # service type was supplied in the header, keep the legacy default.
         pecan.response.headers[base.Version.string] = ' '.join(
-            [versions.service_type_string(), str(v)]
+            [v.service_type or versions.service_type_string(), str(v)]
         )
         pecan.request.version = v
 
