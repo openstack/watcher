@@ -48,7 +48,7 @@ class TestNovaHelper(test_utils.NovaResourcesMixin, base.TestCase):
         ).mock
         self.mock_connection = self.useFixture(
             fixtures.MockPatch("watcher.common.clients.get_sdk_connection")
-        ).mock.return_value
+        ).mock.return_value.__enter__.return_value
 
     @staticmethod
     def fake_nova_find_list(mock_connection, fake_find=None, fake_list=None):
@@ -163,6 +163,31 @@ class TestNovaHelper(test_utils.NovaResourcesMixin, base.TestCase):
             marker=None,
         )
         self.assertEqual([], result)
+
+    def test_get_instance_by_uuid(self):
+        nova_util = nova_helper.NovaHelper()
+        server = self.create_openstacksdk_server(id=self.instance_uuid)
+        servers = self.mock_connection.compute.servers
+        servers.return_value = iter([server])
+
+        instance = nova_util.get_instance_by_uuid(self.instance_uuid)
+
+        self.assertEqual(
+            nova_helper.Server.from_openstacksdk(server), instance
+        )
+        servers.assert_called_once_with(
+            details=True, all_projects=True, uuid=self.instance_uuid
+        )
+
+    def test_get_instance_by_uuid_not_found(self):
+        nova_util = nova_helper.NovaHelper()
+        self.mock_connection.compute.servers.return_value = iter([])
+
+        self.assertRaises(
+            exception.ComputeResourceNotFound,
+            nova_util.get_instance_by_uuid,
+            self.instance_uuid,
+        )
 
     def test_stop_instance(self):
         nova_util = nova_helper.NovaHelper()

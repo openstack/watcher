@@ -11,6 +11,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from unittest import mock
+
 import fixtures
 
 from openstack import exceptions as sdk_exc
@@ -62,9 +64,10 @@ class TestInventory(test_utils.PlacementResourcesMixin, base.TestCase):
 class TestPlacementHelper(test_utils.PlacementResourcesMixin, base.TestCase):
     def setUp(self):
         super().setUp()
-        self.mock_conn = self.useFixture(
+        self.connection_manager = self.useFixture(
             fixtures.MockPatch("watcher.common.clients.get_sdk_connection")
         ).mock.return_value
+        self.mock_conn = self.connection_manager.__enter__.return_value
         self.client = placement_helper.PlacementHelper()
 
     def test_get_inventories_OK(self):
@@ -100,7 +103,12 @@ class TestPlacementHelper(test_utils.PlacementResourcesMixin, base.TestCase):
             ),
         }
         placement = self.mock_conn.placement.resource_provider_inventories
-        placement.return_value = list(fake_inventories.values())
+
+        def iter_inventories():
+            self.connection_manager.__exit__.assert_not_called()
+            yield from fake_inventories.values()
+
+        placement.return_value = iter_inventories()
 
         result = self.client.get_inventories(rp_uuid)
 
@@ -109,12 +117,19 @@ class TestPlacementHelper(test_utils.PlacementResourcesMixin, base.TestCase):
             for rc, inv in fake_inventories.items()
         }
         self.assertEqual(expected, result)
+        self.connection_manager.__exit__.assert_called_once_with(
+            None, None, None
+        )
 
     def test_get_inventories_fail(self):
         rp_uuid = uuidutils.generate_uuid()
         placement = self.mock_conn.placement.resource_provider_inventories
-        placement.side_effect = sdk_exc.NotFoundException()
+        error = sdk_exc.NotFoundException()
+        placement.side_effect = error
         self.assertIsNone(self.client.get_inventories(rp_uuid))
+        self.connection_manager.__exit__.assert_called_once_with(
+            type(error), error, mock.ANY
+        )
 
     def test_get_inventories_fail_http_error(self):
         rp_uuid = uuidutils.generate_uuid()

@@ -135,6 +135,7 @@ class KeystoneClient(fixtures.Fixture):
     def setUp(self):
         super().setUp()
         self.mock_connection = mock.MagicMock(spec=connection.Connection)
+        self.mock_connection.__enter__.return_value = self.mock_connection
         mock_osc = mock.patch.object(
             clients, "get_sdk_connection", return_value=self.mock_connection
         )
