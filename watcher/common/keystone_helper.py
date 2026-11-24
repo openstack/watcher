@@ -34,8 +34,9 @@ class KeystoneHelper(BaseConnectionMixin):
         )
 
     def is_service_enabled_by_type(self, svc_type):
-        services = self.connection.identity.services(type=svc_type)
-        svcs_enabled = [svc for svc in services if svc.is_enabled]
+        with self.connection as conn:
+            services = conn.identity.services(type=svc_type)
+            svcs_enabled = [svc for svc in services if svc.is_enabled]
         if len(svcs_enabled) == 0:
             LOG.warning("Service enabled not found for type: %s", svc_type)
             return False

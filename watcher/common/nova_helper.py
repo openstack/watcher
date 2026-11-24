@@ -440,13 +440,14 @@ class NovaHelper(BaseConnectionMixin):
             hypervisor
         :returns: List of Hypervisor objects.
         """
-        hypervisors = self.connection.compute.hypervisors(
-            details=True, with_servers=with_servers
-        )
+        with self.connection as conn:
+            compute_nodes = [
+                Hypervisor.from_openstacksdk(node)
+                for node in conn.compute.hypervisors(
+                    details=True, with_servers=with_servers
+                )
+            ]
         # filter out baremetal nodes from hypervisors
-        compute_nodes = [
-            Hypervisor.from_openstacksdk(node) for node in hypervisors
-        ]
         if filter_ironic_nodes:
             compute_nodes = [
                 node
@@ -471,12 +472,13 @@ class NovaHelper(BaseConnectionMixin):
         is found
         """
         # SDK hypervisors() method returns all hypervisors, filter by name
-        hypervisors = self.connection.compute.hypervisors(
-            hypervisor_hostname_pattern=node_name,
-            with_servers=servers,
-            details=detailed,
-        )
-        return [Hypervisor.from_openstacksdk(h) for h in hypervisors]
+        with self.connection as conn:
+            hypervisors = conn.compute.hypervisors(
+                hypervisor_hostname_pattern=node_name,
+                with_servers=servers,
+                details=detailed,
+            )
+            return [Hypervisor.from_openstacksdk(h) for h in hypervisors]
 
     def get_compute_node_by_hostname(self, node_hostname):
         """Get compute node by hostname
@@ -519,14 +521,16 @@ class NovaHelper(BaseConnectionMixin):
             # servers information, we can get it by doing a scan of the
             # hypervisor list with the 'with_servers' option set and matching
             # by uuid
-            hypervisors = self.connection.compute.hypervisors(
-                details=True, with_servers=True, id=node_uuid
-            )
+            with self.connection as conn:
+                hypervisors = conn.compute.hypervisors(
+                    details=True, with_servers=True, id=node_uuid
+                )
             if hypervisors:
                 return Hypervisor.from_openstacksdk(hypervisors[0])
             raise exception.ComputeNodeNotFound(name=node_uuid)
         else:
-            hypervisor = self.connection.compute.get_hypervisor(node_uuid)
+            with self.connection as conn:
+                hypervisor = conn.compute.get_hypervisor(node_uuid)
         return Hypervisor.from_openstacksdk(hypervisor)
 
     @nova_retries
@@ -556,8 +560,9 @@ class NovaHelper(BaseConnectionMixin):
                 # passing 'host' is simply ignored
                 filters['compute_host'] = filters.pop('host')
             query_params.update(filters)
-        servers = self.connection.compute.servers(details=True, **query_params)
-        return [Server.from_openstacksdk(s) for s in servers]
+        with self.connection as conn:
+            servers = conn.compute.servers(details=True, **query_params)
+            return [Server.from_openstacksdk(s) for s in servers]
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -568,14 +573,14 @@ class NovaHelper(BaseConnectionMixin):
         :returns: Server wrapper object matching the UUID
         :raises: ComputeResourceNotFound if no instance was found
         """
-        servers = self.connection.compute.servers(
-            details=True, all_projects=True, uuid=instance_uuid
-        )
-        if servers:
-            return Server.from_openstacksdk(servers[0])
-        else:
-            msg = f"{instance_uuid} of type Instance"
-            raise exception.ComputeResourceNotFound(msg)
+        with self.connection as conn:
+            servers = conn.compute.servers(
+                details=True, all_projects=True, uuid=instance_uuid
+            )
+            for server in servers:
+                return Server.from_openstacksdk(server)
+        msg = f"{instance_uuid} of type Instance"
+        raise exception.ComputeResourceNotFound(msg)
 
     @nova_retries
     @handle_nova_error("Flavor list")
@@ -584,8 +589,9 @@ class NovaHelper(BaseConnectionMixin):
 
         :returns: list of Flavor wrapper objects
         """
-        flavors = self.connection.compute.flavors(is_public=None)
-        return [Flavor.from_openstacksdk(f) for f in flavors]
+        with self.connection as conn:
+            flavors = conn.compute.flavors(is_public=None)
+            return [Flavor.from_openstacksdk(f) for f in flavors]
 
     def get_flavor_id(self, flavor):
         """Get the flavor id for a given flavor name or id.
@@ -623,9 +629,8 @@ class NovaHelper(BaseConnectionMixin):
         :param flavor: the ID or name of the flavor to get
         :returns: Flavor wrapper object if found, None if not found
         """
-        return Flavor.from_openstacksdk(
-            self.connection.compute.get_flavor(flavor)
-        )
+        with self.connection as conn:
+            return Flavor.from_openstacksdk(conn.compute.get_flavor(flavor))
 
     @nova_retries
     @handle_nova_error("Aggregate")
@@ -634,8 +639,9 @@ class NovaHelper(BaseConnectionMixin):
 
         :returns: list of Aggregate wrapper objects
         """
-        aggregates = self.connection.compute.aggregates()
-        return [Aggregate.from_openstacksdk(a) for a in aggregates]
+        with self.connection as conn:
+            aggregates = conn.compute.aggregates()
+            return [Aggregate.from_openstacksdk(a) for a in aggregates]
 
     @nova_retries
     @handle_nova_error("Service")
@@ -644,8 +650,9 @@ class NovaHelper(BaseConnectionMixin):
 
         :returns: list of Service wrapper objects
         """
-        services = self.connection.compute.services(binary='nova-compute')
-        return [Service.from_openstacksdk(s) for s in services]
+        with self.connection as conn:
+            services = conn.compute.services(binary='nova-compute')
+            return [Service.from_openstacksdk(s) for s in services]
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -656,8 +663,9 @@ class NovaHelper(BaseConnectionMixin):
         :returns: Server wrapper object if found
         :raises: ComputeResourceNotFound if instance is not found
         """
-        instance = self.connection.compute.get_server(instance_id)
-        return Server.from_openstacksdk(instance)
+        with self.connection as conn:
+            instance = conn.compute.get_server(instance_id)
+            return Server.from_openstacksdk(instance)
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -666,7 +674,8 @@ class NovaHelper(BaseConnectionMixin):
 
         :param instance_id: the UUID of the instance to start
         """
-        return self.connection.compute.start_server(instance_id)
+        with self.connection as conn:
+            return conn.compute.start_server(instance_id)
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -675,7 +684,8 @@ class NovaHelper(BaseConnectionMixin):
 
         :param instance_id: the UUID of the instance to stop
         """
-        return self.connection.compute.stop_server(instance_id)
+        with self.connection as conn:
+            return conn.compute.stop_server(instance_id)
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -685,7 +695,8 @@ class NovaHelper(BaseConnectionMixin):
         :param instance: the instance ID or Server object to resize
         :param flavor_id: the ID of the target flavor
         """
-        return self.connection.compute.resize_server(instance, flavor_id)
+        with self.connection as conn:
+            return conn.compute.resize_server(instance, flavor_id)
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -694,7 +705,8 @@ class NovaHelper(BaseConnectionMixin):
 
         :param instance: the instance ID or Server object to confirm resize
         """
-        return self.connection.compute.confirm_server_resize(instance)
+        with self.connection as conn:
+            return conn.compute.confirm_server_resize(instance)
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -707,9 +719,10 @@ class NovaHelper(BaseConnectionMixin):
 
         # From Nova API version 2.25 (Mitaka release), the default value of
         # block_migration is None which is mapped to 'auto'.
-        return self.connection.compute.live_migrate_server(
-            instance, host=dest_hostname, block_migration='auto'
-        )
+        with self.connection as conn:
+            return conn.compute.live_migrate_server(
+                instance, host=dest_hostname, block_migration='auto'
+            )
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -719,9 +732,8 @@ class NovaHelper(BaseConnectionMixin):
         :param instance: the instance ID or Server object to migrate
         :param dest_hostname: the destination compute node hostname
         """
-        return self.connection.compute.migrate_server(
-            instance, host=dest_hostname
-        )
+        with self.connection as conn:
+            return conn.compute.migrate_server(instance, host=dest_hostname)
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -731,9 +743,10 @@ class NovaHelper(BaseConnectionMixin):
         :param instance_id: the UUID of the instance being migrated
         :param migration_id: the ID of the migration to abort
         """
-        return self.connection.compute.abort_server_migration(
-            migration_id, instance_id
-        )
+        with self.connection as conn:
+            return conn.compute.abort_server_migration(
+                migration_id, instance_id
+            )
 
     def confirm_resize(self, instance, previous_status, retry=60):
         """Confirm a resize operation and wait for the instance status.
@@ -1102,17 +1115,16 @@ class NovaHelper(BaseConnectionMixin):
         :param hostname: the hostname of the compute service to enable
         :returns: True if service is now enabled, False otherwise
         """
-        services = list(
-            self.connection.compute.services(
-                host=hostname, binary='nova-compute'
+        with self.connection as conn:
+            services = list(
+                conn.compute.services(host=hostname, binary='nova-compute')
             )
-        )
-        if not services:
-            LOG.debug("No nova-compute service found at %s", hostname)
-            return False
-        service = services[0]
-        updated_service = self.connection.compute.enable_service(service.id)
-        return updated_service.status == 'enabled'
+            if not services:
+                LOG.debug("No nova-compute service found at %s", hostname)
+                return False
+            service = services[0]
+            updated_service = conn.compute.enable_service(service.id)
+            return updated_service.status == 'enabled'
 
     @nova_retries
     @handle_nova_error("Service")
@@ -1123,19 +1135,18 @@ class NovaHelper(BaseConnectionMixin):
         :param reason: optional reason for disabling the service
         :returns: True if service is now disabled, False otherwise
         """
-        services = list(
-            self.connection.compute.services(
-                host=hostname, binary='nova-compute'
+        with self.connection as conn:
+            services = list(
+                conn.compute.services(host=hostname, binary='nova-compute')
             )
-        )
-        if not services:
-            LOG.debug("No nova-compute service found at %s", hostname)
-            return False
-        service = services[0]
-        updated_service = self.connection.compute.disable_service(
-            service.id, disabled_reason=reason
-        )
-        return updated_service.status == 'disabled'
+            if not services:
+                LOG.debug("No nova-compute service found at %s", hostname)
+                return False
+            service = services[0]
+            updated_service = conn.compute.disable_service(
+                service.id, disabled_reason=reason
+            )
+            return updated_service.status == 'disabled'
 
     def stop_instance(self, instance_id):
         """This method stops a given instance.
@@ -1244,8 +1255,9 @@ class NovaHelper(BaseConnectionMixin):
         :raises: ComputeResourceNotFound if there is no instance with id
         instance_id
         """
-        migrations = self.connection.compute.server_migrations(instance_id)
-        return [ServerMigration.from_openstacksdk(m) for m in migrations]
+        with self.connection as conn:
+            migrations = conn.compute.server_migrations(instance_id)
+            return [ServerMigration.from_openstacksdk(m) for m in migrations]
 
     @nova_retries
     @handle_nova_error("Instance")
@@ -1254,7 +1266,8 @@ class NovaHelper(BaseConnectionMixin):
 
         :param instance_id: the UUID of the instance to delete
         """
-        return self.connection.compute.delete_server(instance_id)
+        with self.connection as conn:
+            return conn.compute.delete_server(instance_id)
 
     def delete_instance(self, instance_id):
         """This method deletes a given instance.
@@ -1292,7 +1305,8 @@ class NovaHelper(BaseConnectionMixin):
 
         :param instance_id: the UUID of the instance to shelve
         """
-        return self.connection.compute.shelve_server(instance_id)
+        with self.connection as conn:
+            return conn.compute.shelve_server(instance_id)
 
     def shelve_instance(self, instance_id):
         """This method shelves a given instance.

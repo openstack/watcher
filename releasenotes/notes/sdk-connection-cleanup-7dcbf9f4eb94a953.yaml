@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Fixed a memory leak in long-running Watcher processes. Repeated calls to
+    Nova, Cinder, Keystone, and Placement could leave SDK connections open,
+    increasing memory usage as those connections accumulated. Watcher now
+    closes each connection even when a call fails. See `bug 2173078
+    <https://bugs.launchpad.net/watcher/+bug/2173078>`_ for more details.
