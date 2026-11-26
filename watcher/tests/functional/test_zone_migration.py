@@ -452,6 +452,14 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
             float(planned_volume), indicators['planned_volume_migrate_count']
         )
 
+    def _get_nova_service(self, hostname):
+        """Return the Nova emulator service record for *hostname*."""
+        services = self.env.nova_fixture.nova_emulator.services.values()
+        for service in services:
+            if service['host'] == hostname:
+                return service
+        self.fail('No nova-compute service found for host %s' % hostname)
+
     def test_volume_migrate(self):
         """Volume migration when src/dst pools share the same type.
 
@@ -828,6 +836,266 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
         )
         self.assertEqual('RECOMMENDED', ap['state'])
         self._assert_efficacy_indicators(ap, planned_live=1)
+
+    def test_disable_source_services(self):
+        """disable_source_services disables the source before migrating.
+
+        With disable_source_services=True the strategy emits one
+        change_nova_service_state action for the source node, and the
+        WeightPlanner schedules it before the instance migrations.
+        """
+        self.load_topology(
+            topology.ComputeTopology(
+                compute_nodes=COMPUTE_TOPOLOGY.compute_nodes,
+                instances=[COMPUTE_TOPOLOGY.instances[0]],
+                aggregates=COMPUTE_TOPOLOGY.aggregates,
+            )
+        )
+
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {
+                        'src_node': 'compute-src',
+                        'dst_node': 'compute-dst',
+                        'disable_source_services': True,
+                    }
+                ],
+                'parallel_total': 6,
+                'parallel_per_pool': 2,
+                'parallel_per_node': 2,
+            }
+        )
+
+        # 1 disable + 1 migration = 2 actions
+        self.assertEqual(2, len(actions))
+
+        disable = self._assert_action(
+            actions,
+            'change_nova_service_state',
+            resource_name='compute-src',
+            resource_id=COMPUTE_TOPOLOGY.compute_nodes[0].uuid,
+            state='disabled',
+            disabled_reason='watcher_maintenance',
+        )
+
+        migrate = self._assert_action(
+            actions,
+            'migrate',
+            resource_name='vm-active',
+            migration_type='live',
+            destination_node='compute-dst',
+            source_node='compute-src',
+        )
+
+        self.assertEqual([], disable['parents'])
+        # The migration depends on the disable action
+        self.assertEqual([disable['uuid']], migrate['parents'])
+
+        self.assertEqual('RECOMMENDED', ap['state'])
+        self._assert_efficacy_indicators(ap, planned_live=1)
+
+        ap = self._execute_action_plan(ap['uuid'])
+        self.assertEqual('SUCCEEDED', ap['state'])
+
+        service = self._get_nova_service('compute-src')
+        self.assertEqual('disabled', service['status'])
+        self.assertEqual('watcher_maintenance', service['disabled_reason'])
+
+        emulator = self.env.nova_fixture.nova_emulator
+        server = emulator.servers[COMPUTE_TOPOLOGY.instances[0].uuid]
+        self.assertEqual('compute-dst', server['OS-EXT-SRV-ATTR:host'])
+
+    def test_disable_source_services_off_by_default(self):
+        """Omitting disable_source_services leaves the service enabled."""
+        self.load_topology(
+            topology.ComputeTopology(
+                compute_nodes=COMPUTE_TOPOLOGY.compute_nodes,
+                instances=[COMPUTE_TOPOLOGY.instances[0]],
+                aggregates=COMPUTE_TOPOLOGY.aggregates,
+            )
+        )
+
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {'src_node': 'compute-src', 'dst_node': 'compute-dst'}
+                ],
+                'parallel_total': 6,
+                'parallel_per_pool': 2,
+                'parallel_per_node': 2,
+            }
+        )
+
+        self.assertEqual(['migrate'], [a['action_type'] for a in actions])
+        self.assertEqual(
+            'enabled', self._get_nova_service('compute-src')['status']
+        )
+
+        ap = self._execute_action_plan(ap['uuid'])
+        self.assertEqual('SUCCEEDED', ap['state'])
+        self.assertEqual(
+            'enabled', self._get_nova_service('compute-src')['status']
+        )
+
+    def test_disable_source_services_already_disabled(self):
+        """A node that is already disabled is not disabled again."""
+        compute_topology = copy.deepcopy(COMPUTE_TOPOLOGY)
+        compute_topology.instances = [compute_topology.instances[0]]
+        compute_topology.update_compute(
+            'compute-src',
+            status='disabled',
+            disabled_reason='manual maintenance',
+        )
+        self.load_topology(compute_topology)
+
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {
+                        'src_node': 'compute-src',
+                        'dst_node': 'compute-dst',
+                        'disable_source_services': True,
+                    }
+                ],
+                'parallel_total': 6,
+                'parallel_per_pool': 2,
+                'parallel_per_node': 2,
+            }
+        )
+
+        self.assertEqual(['migrate'], [a['action_type'] for a in actions])
+        self._assert_action(
+            actions,
+            'migrate',
+            resource_name='vm-active',
+            migration_type='live',
+            destination_node='compute-dst',
+            source_node='compute-src',
+        )
+        self._assert_efficacy_indicators(ap, planned_live=1)
+
+        ap = self._execute_action_plan(ap['uuid'])
+        self.assertEqual('SUCCEEDED', ap['state'])
+        service = self._get_nova_service('compute-src')
+        self.assertEqual('disabled', service['status'])
+        self.assertEqual('manual maintenance', service['disabled_reason'])
+
+    def test_disable_source_services_duplicate_entries(self):
+        """A source node listed twice is disabled only once."""
+        compute_topology = (
+            topology.ComputeTopology()
+            .add_computes(count=2)
+            .add_instances(computes=['compute-1'], count=2, vcpus=1)
+        )
+        self.load_topology(compute_topology)
+
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {
+                        'src_node': 'compute-1',
+                        'dst_node': 'compute-2',
+                        'disable_source_services': True,
+                    },
+                    {'src_node': 'compute-1', 'disable_source_services': True},
+                ],
+                'parallel_total': 6,
+                'parallel_per_pool': 2,
+                'parallel_per_node': 3,
+            }
+        )
+
+        disable_actions = [
+            a
+            for a in actions
+            if a['action_type'] == 'change_nova_service_state'
+        ]
+        migrate_actions = [a for a in actions if a['action_type'] == 'migrate']
+        self.assertEqual(1, len(disable_actions))
+        self.assertEqual(2, len(migrate_actions))
+        self.assertEqual(
+            compute_topology.compute_nodes[0].uuid,
+            disable_actions[0]['input_parameters']['resource_id'],
+        )
+
+        self.assertEqual('RECOMMENDED', ap['state'])
+
+    def test_disable_source_services_counts_parallel_per_node(self):
+        """The disable action consumes a parallel_per_node slot.
+
+        With parallel_per_node=2 and two instances on the source node,
+        only one migrate action fits into the budget after the disable
+        action.
+        """
+        compute_topology = (
+            topology.ComputeTopology()
+            .add_computes(count=2)
+            .add_instances(computes=['compute-1'], count=2, vcpus=1)
+        )
+        self.load_topology(compute_topology)
+
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {
+                        'src_node': 'compute-1',
+                        'dst_node': 'compute-2',
+                        'disable_source_services': True,
+                    }
+                ],
+                'parallel_total': 6,
+                'parallel_per_pool': 2,
+                'parallel_per_node': 2,
+            }
+        )
+
+        disable_actions = [
+            a
+            for a in actions
+            if a['action_type'] == 'change_nova_service_state'
+        ]
+        migrate_actions = [a for a in actions if a['action_type'] == 'migrate']
+        self.assertEqual(1, len(disable_actions))
+        self.assertEqual(1, len(migrate_actions))
+        self.assertEqual('RECOMMENDED', ap['state'])
+        # 2 instances are eligible, but only 1 is planned
+        self._assert_efficacy_indicators(ap, planned_live=1, live=2)
+
+    def test_disable_source_services_counts_parallel_total(self):
+        """The disable action consumes the parallel_total budget.
+
+        With parallel_total=1 the disable action is the only action in
+        the plan, even though instances on the source node are eligible.
+        """
+        compute_topology = (
+            topology.ComputeTopology()
+            .add_computes(count=2)
+            .add_instances(computes=['compute-1'], count=2, vcpus=1)
+        )
+        self.load_topology(compute_topology)
+
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {
+                        'src_node': 'compute-1',
+                        'dst_node': 'compute-2',
+                        'disable_source_services': True,
+                    }
+                ],
+                'parallel_total': 1,
+                'parallel_per_pool': 2,
+                'parallel_per_node': 2,
+            }
+        )
+
+        self.assertEqual(
+            ['change_nova_service_state'], [a['action_type'] for a in actions]
+        )
+        self.assertEqual('RECOMMENDED', ap['state'])
+        # 2 instances are eligible, but none is planned
+        self._assert_efficacy_indicators(ap, planned_live=0, live=2)
 
     def test_combined_compute_and_storage(self):
         """Both compute and storage migrations in a single audit.

@@ -124,7 +124,7 @@ scenarios where operators do not want to migrate workloads to other hosts.
       -p disable_cold_migration=True
 
 Note that after executing this strategy, the *maintenance_node* will be
-marked as disabled, with the reason set to ``watcher_maintaining``.
+marked as disabled, with the reason set to ``watcher_maintenance``.
 To enable the node again:
 
 .. code-block:: shell

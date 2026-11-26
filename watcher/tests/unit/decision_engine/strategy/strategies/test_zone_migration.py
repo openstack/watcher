@@ -627,6 +627,159 @@ class TestZoneMigration(
             solution.actions[1]['input_parameters'].get('destination_node')
         )
 
+    def test_execute_disable_source_services(self):
+        self.input_parameters["storage_pools"] = None
+        self.input_parameters["compute_nodes"] = [
+            {
+                "src_node": "hostname_0",
+                "dst_node": "hostname_1",
+                "disable_source_services": True,
+            }
+        ]
+
+        solution = self.strategy.execute()
+
+        # the disable action counts toward the per-node parallel limit (2),
+        # so only one of the two instances on hostname_0 migrates
+        self.assertEqual(2, len(solution.actions))
+        disable = solution.actions[0]
+        src_node = self.strategy.compute_model.get_node_by_name("hostname_0")
+        self.assertEqual("change_nova_service_state", disable['action_type'])
+        self.assertEqual(
+            src_node.uuid, disable['input_parameters']['resource_id']
+        )
+        self.assertEqual("disabled", disable['input_parameters']['state'])
+        self.assertEqual(
+            self.strategy.MAINTENANCE_REASON,
+            disable['input_parameters']['disabled_reason'],
+        )
+        self.assertEqual(
+            "hostname_0", disable['input_parameters']['resource_name']
+        )
+        self.assertEqual("migrate", solution.actions[1]['action_type'])
+
+    def test_execute_disable_source_services_already_disabled(self):
+        self.input_parameters["storage_pools"] = None
+        self.input_parameters["compute_nodes"] = [
+            {
+                "src_node": "hostname_0",
+                "dst_node": "hostname_1",
+                "disable_source_services": True,
+            }
+        ]
+        src_node = self.strategy.compute_model.get_node_by_name("hostname_0")
+        src_node.status = element.ServiceState.DISABLED.value
+
+        solution = self.strategy.execute()
+
+        action_types = [action['action_type'] for action in solution.actions]
+        self.assertEqual(["migrate", "migrate"], action_types)
+
+    def test_execute_disable_source_services_duplicate_entry(self):
+        # the same source node may be listed in more than one compute_nodes
+        # entry; its service is disabled once and takes a single per-node
+        # parallel slot, leaving room for one of its two instances
+        self.input_parameters["storage_pools"] = None
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "disable_source_services": True},
+            {
+                "src_node": "hostname_0",
+                "dst_node": "hostname_1",
+                "disable_source_services": True,
+            },
+        ]
+
+        solution = self.strategy.execute()
+
+        action_types = collections.Counter(
+            [action['action_type'] for action in solution.actions]
+        )
+        self.assertEqual(1, action_types.get("change_nova_service_state"))
+        self.assertEqual(1, action_types.get("migrate"))
+
+    def test_execute_disable_source_services_updates_model_status(self):
+        self.input_parameters["storage_pools"] = None
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "disable_source_services": True}
+        ]
+
+        self.strategy.execute()
+
+        src_node = self.strategy.compute_model.get_node_by_name("hostname_0")
+        self.assertEqual(element.ServiceState.DISABLED.value, src_node.status)
+
+    def test_execute_disable_source_services_duplicate_and_other_node(self):
+        # the dedupe is per node: a second node named once is still disabled
+        self.input_parameters["storage_pools"] = None
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "disable_source_services": True},
+            {"src_node": "hostname_0", "disable_source_services": True},
+            {"src_node": "hostname_3", "disable_source_services": True},
+        ]
+
+        solution = self.strategy.execute()
+
+        disables = [
+            action
+            for action in solution.actions
+            if action['action_type'] == "change_nova_service_state"
+        ]
+        self.assertEqual(2, len(disables))
+        self.assertEqual(
+            {
+                self.strategy.compute_model.get_node_by_name(
+                    "hostname_0"
+                ).uuid,
+                self.strategy.compute_model.get_node_by_name(
+                    "hostname_3"
+                ).uuid,
+            },
+            {action['input_parameters']['resource_id'] for action in disables},
+        )
+
+    def test_execute_disable_source_services_node_not_found(self):
+        self.input_parameters["storage_pools"] = None
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_9", "disable_source_services": True}
+        ]
+
+        solution = self.strategy.execute()
+
+        self.assertEqual(0, len(solution.actions))
+
+    def test_execute_disable_source_services_parallel_per_node(self):
+        # the disable action counts toward the per-node parallel limit,
+        # so only one of the two instances on hostname_0 migrates
+        self.input_parameters["storage_pools"] = None
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "disable_source_services": True}
+        ]
+        self.input_parameters["parallel_per_node"] = 2
+
+        solution = self.strategy.execute()
+
+        action_types = collections.Counter(
+            [action['action_type'] for action in solution.actions]
+        )
+        self.assertEqual(1, action_types.get("change_nova_service_state"))
+        self.assertEqual(1, action_types.get("migrate"))
+
+    def test_execute_disable_source_services_parallel_total(self):
+        # the disable action counts toward the total parallel limit, so it
+        # is the only emitted action when the total limit is 1
+        self.input_parameters["storage_pools"] = None
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "disable_source_services": True}
+        ]
+        self.input_parameters["parallel_total"] = 1
+
+        solution = self.strategy.execute()
+
+        self.assertEqual(1, len(solution.actions))
+        self.assertEqual(
+            "change_nova_service_state", solution.actions[0]['action_type']
+        )
+
     def test_execute_cold_migrate_instance(self):
         self.strategy.input_parameters["compute_nodes"] = [
             {"src_node": "hostname_0", "dst_node": "hostname_1"},

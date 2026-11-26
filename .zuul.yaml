@@ -171,6 +171,7 @@
               run_continuous_audit_tests: true
               run_zone_migration_extra_tests: true
               run_zone_migration_storage_tests: true
+              run_zone_migration_improvements_tests: true
               run_bfv_tests: true
               run_skipped_action_tests: true
               run_delete_shelve_action_tests: true

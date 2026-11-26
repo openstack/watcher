@@ -146,6 +146,10 @@ class BaseStrategy(loadable.Loadable, metaclass=abc.ABCMeta):
     DATASOURCE_METRICS = []
     """Contains all metrics the strategy requires from a datasource to properly
     execute"""
+    # Default Maintenance reason for Watcher strategies
+    MAINTENANCE_REASON = 'watcher_maintenance'
+    # Actions
+    CHANGE_NOVA_SERVICE_STATE = "change_nova_service_state"
 
     def get_datasource_metrics(self):
         """Return the datasource metrics that will be used in this execution.
@@ -597,8 +601,6 @@ class ZoneMigrationBaseStrategy(BaseStrategy, metaclass=abc.ABCMeta):
 
 
 class HostMaintenanceBaseStrategy(BaseStrategy, metaclass=abc.ABCMeta):
-    REASON_FOR_MAINTAINING = 'watcher_maintaining'
-
     @classmethod
     def get_goal_name(cls):
         return "cluster_maintaining"

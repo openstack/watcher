@@ -184,7 +184,7 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
         """Add an action for node maintenance into the solution."""
         params = {
             'state': element.ServiceState.DISABLED.value,
-            'disabled_reason': self.REASON_FOR_MAINTAINING,
+            'disabled_reason': self.MAINTENANCE_REASON,
             'resource_name': node.hostname,
         }
         self.solution.add_action(
@@ -286,7 +286,7 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
         node to evaluate the migrations from maintaining node to backup node.
         If all instances of the maintaining node can migrated to
         the backup node, it will set the maintaining node in
-        'watcher_maintaining' status, and add the migrations to solution.
+        'watcher_maintenance' status, and add the migrations to solution.
         """
         # If the user gives a backup node with required capacity, then migrates
         # all instances from the maintaining node to the backup node.
@@ -302,7 +302,7 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
     def try_maintain(self, maintenance_node):
         """try to maintain one compute node
 
-        It firstly set the maintenance_node in 'watcher_maintaining' status.
+        It firstly set the maintenance_node in 'watcher_maintenance' status.
         Then try to migrate all instances of the maintenance node, rely
         on nova-scheduler.
         """
@@ -328,7 +328,7 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
         # if no VMs in the maintenance_node, just maintain the compute node
         src_node = self.compute_model.get_node_by_name(maintenance_node)
         if len(self.compute_model.get_node_instances(src_node)) == 0:
-            if src_node.disabled_reason != self.REASON_FOR_MAINTAINING:
+            if src_node.disabled_reason != self.MAINTENANCE_REASON:
                 self.add_action_maintain_compute_node(src_node)
                 return
 

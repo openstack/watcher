@@ -93,6 +93,12 @@ class ZoneMigration(base.ZoneMigrationBaseStrategy):
                                 "instances migrate",
                                 "type": "string",
                             },
+                            "disable_source_services": {
+                                "description": "Disable the compute service "
+                                "of the source node before the migrations",
+                                "type": "boolean",
+                                "default": False,
+                            },
                         },
                         "required": ["src_node"],
                         "additionalProperties": False,
@@ -311,6 +317,9 @@ class ZoneMigration(base.ZoneMigrationBaseStrategy):
         )
 
         instance_targets = filtered_targets.get(INSTANCE, [])
+
+        self.disable_source_services(action_counter)
+
         if VOLUME in filtered_targets:
             self.volumes_migration(
                 filtered_targets[VOLUME], action_counter, instance_targets
@@ -483,6 +492,74 @@ class ZoneMigration(base.ZoneMigrationBaseStrategy):
                             volume.uuid,
                         )
                 self.instances_migration(instances, action_counter)
+
+    def disable_source_services(self, action_counter):
+        """Emit actions disabling the source compute services
+
+        For every ``compute_nodes`` entry that sets
+        ``disable_source_services``, emit one ``change_nova_service_state``
+        action for its ``src_node`` before the migrations, so the scheduler
+        does not refill the node mid-drain. The emitted actions are counted
+        toward the total and per-node parallel limits. Nodes already
+        disabled are skipped, and nodes named by more than one entry are
+        disabled once.
+
+        :param action_counter: ActionCounter of this execution
+        """
+        for node in self.migrate_compute_nodes or []:
+            if not node.get("disable_source_services"):
+                continue
+
+            src_node_name = node.get("src_node")
+            if src_node_name is None:
+                continue
+
+            try:
+                src_node = self.compute_model.get_node_by_name(src_node_name)
+            except exception.ComputeNodeNotFound:
+                LOG.warning(
+                    "Source node %s was not found in the compute model, "
+                    "skipping the disable of its compute service",
+                    src_node_name,
+                )
+                continue
+
+            status = src_node.status
+            if isinstance(status, element.ServiceState):
+                status = status.value
+            if status == element.ServiceState.DISABLED.value:
+                LOG.debug(
+                    "Compute service of %s is already disabled, skipping",
+                    src_node_name,
+                )
+                continue
+
+            if action_counter.is_total_max():
+                LOG.debug('total reached limit')
+                break
+
+            if action_counter.is_node_max(src_node_name):
+                LOG.debug(
+                    "%s has objects to be migrated, but it has"
+                    " reached the limit of parallelization.",
+                    src_node_name,
+                )
+                continue
+
+            parameters = {
+                'state': element.ServiceState.DISABLED.value,
+                'disabled_reason': self.MAINTENANCE_REASON,
+                'resource_name': src_node.hostname,
+            }
+            self.solution.add_action(
+                action_type=self.CHANGE_NOVA_SERVICE_STATE,
+                resource_id=src_node.uuid,
+                input_parameters=parameters,
+            )
+            action_counter.add_node(src_node_name)
+            self.compute_model.update_node_status(
+                src_node, element.ServiceState.DISABLED.value
+            )
 
     def instances_migration(self, instances, action_counter):
         for instance in instances:

@@ -180,6 +180,56 @@ class TestModel(base.TestCase):
             exception.ComputeNodeNotFound, model.get_node_by_uuid, uuid_
         )
 
+    def test_update_node_status(self):
+        model = model_root.ModelRoot()
+        uuid_ = f"{uuidutils.generate_uuid()}"
+        node = element.ComputeNode(id=1)
+        node.uuid = uuid_
+        model.add_node(node)
+
+        model.update_node_status(node, element.ServiceState.DISABLED.value)
+
+        self.assertEqual(
+            element.ServiceState.DISABLED.value,
+            model.get_node_by_uuid(uuid_).status,
+        )
+
+    def test_update_node_status_invalid_status(self):
+        model = model_root.ModelRoot()
+        uuid_ = f"{uuidutils.generate_uuid()}"
+        node = element.ComputeNode(id=1)
+        node.uuid = uuid_
+        model.add_node(node)
+
+        self.assertRaises(
+            exception.IllegalArgumentException,
+            model.update_node_status,
+            node,
+            element.ServiceState.OFFLINE.value,
+        )
+
+    def test_update_node_status_node_not_found(self):
+        model = model_root.ModelRoot()
+        node = element.ComputeNode(id=1)
+        node.uuid = f"{uuidutils.generate_uuid()}"
+
+        self.assertRaises(
+            exception.ComputeNodeNotFound,
+            model.update_node_status,
+            node,
+            element.ServiceState.DISABLED.value,
+        )
+
+    def test_update_node_status_not_a_node(self):
+        model = model_root.ModelRoot()
+
+        self.assertRaises(
+            exception.IllegalArgumentException,
+            model.update_node_status,
+            'hostname_0',
+            element.ServiceState.DISABLED.value,
+        )
+
     def test_get_all_compute_nodes(self):
         model = model_root.ModelRoot()
         for id_ in range(10):

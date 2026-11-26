@@ -40,7 +40,7 @@ class ChangeNovaServiceState(base.BaseAction):
     The `state` value should either be `up` or `down`.
     The `disabled_reason` references the reason why Watcher disables this
     nova-compute service. The value should be with `watcher_` prefix, such as
-    `watcher_disabled`, `watcher_maintaining`.
+    `watcher_disabled`, `watcher_maintenance`.
     """
 
     STATE = 'state'
