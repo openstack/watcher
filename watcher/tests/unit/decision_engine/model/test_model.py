@@ -440,6 +440,29 @@ class TestModel(base.TestCase):
             model._node_resource_cache,
         )
 
+    def test_migrate_instance_updates_instance_host(self):
+        model, node_a, node_b, inst1, inst2 = self._build_cache_test_model()
+        inst1.host = node_a.hostname
+
+        self.assertTrue(model.migrate_instance(inst1, node_a, node_b))
+
+        self.assertEqual(
+            node_b.uuid, model.get_node_by_instance_uuid(inst1.uuid).uuid
+        )
+        self.assertEqual(node_b.hostname, inst1.host)
+        # Other instances are not affected
+        self.assertEqual(
+            node_a.uuid, model.get_node_by_instance_uuid(inst2.uuid).uuid
+        )
+
+    def test_migrate_instance_same_node_keeps_instance_host(self):
+        model, node_a, node_b, inst1, inst2 = self._build_cache_test_model()
+        inst1.host = node_a.hostname
+
+        self.assertFalse(model.migrate_instance(inst1, node_a, node_a))
+
+        self.assertEqual(node_a.hostname, inst1.host)
+
     def test_resource_cache_migrate_instance(self):
         model, node_a, node_b, inst1, inst2 = self._build_cache_test_model()
         model.get_node_used_resources(node_a)
