@@ -13,6 +13,7 @@
 
 from watcher.common import cinder_helper
 from watcher.common import exception
+from watcher.decision_engine.model import element
 from watcher.decision_engine.scope import base
 
 
@@ -117,13 +118,28 @@ class StorageScope(base.BaseScope):
                 cluster_model.remove_pool(pool)
             cluster_model.remove_node(node)
 
+    def remove_unmapped_resources(self, cluster_model):
+        """Remove the pools and volumes not mapped to any storage node"""
+        pools = [
+            attr
+            for name, attr in cluster_model.nodes(data='attr')
+            if isinstance(attr, element.Pool)
+        ]
+        for pool in pools:
+            if not any(cluster_model.successors(pool.name)):
+                for volume in cluster_model.get_pool_volumes(pool):
+                    cluster_model.remove_volume(volume)
+                cluster_model.remove_pool(pool)
+        for volume in list(cluster_model.get_all_volumes().values()):
+            if not any(cluster_model.successors(volume.uuid)):
+                cluster_model.remove_volume(volume)
+
     def get_scoped_model(self, cluster_model):
         """Leave only nodes, pools and volumes proposed in the audit scope"""
         if not cluster_model:
             return None
 
         allowed_nodes = []
-        nodes_to_remove = set()
         volumes_to_exclude = []
         projects_to_exclude = []
         pools_to_exclude = []
@@ -131,6 +147,10 @@ class StorageScope(base.BaseScope):
         model_hosts = list(cluster_model.get_all_storage_nodes().keys())
 
         storage_scope = []
+        # True once a volume_types or availability_zones rule is found. Such
+        # rules restrict the model to the nodes they match, even when they
+        # match no node at all.
+        has_node_filter = False
 
         for scope in self.scope:
             storage_scope = scope.get('storage')
@@ -142,8 +162,10 @@ class StorageScope(base.BaseScope):
 
         for rule in storage_scope:
             if 'volume_types' in rule:
+                has_node_filter = True
                 self._collect_vtype(rule['volume_types'], allowed_nodes)
             elif 'availability_zones' in rule:
+                has_node_filter = True
                 self._collect_zones(rule['availability_zones'], allowed_nodes)
             elif 'exclude' in rule:
                 self.exclude_resources(
@@ -153,12 +175,17 @@ class StorageScope(base.BaseScope):
                     projects=projects_to_exclude,
                 )
 
-        if allowed_nodes:
-            nodes_to_remove = set(model_hosts) - set(allowed_nodes)
-
-        self.remove_nodes_from_model(nodes_to_remove, cluster_model)
+        # Apply the explicit exclusions first, as the node filter below may
+        # also remove the excluded pools and volumes from the model.
         self.exclude_pools(pools_to_exclude, cluster_model)
         self.exclude_volumes(volumes_to_exclude, cluster_model)
         self.exclude_projects(projects_to_exclude, cluster_model)
+
+        if has_node_filter:
+            nodes_to_remove = set(model_hosts) - set(allowed_nodes)
+            self.remove_nodes_from_model(nodes_to_remove, cluster_model)
+            # Pools and volumes that are not mapped to any storage node do not
+            # belong to any of the allowed nodes either.
+            self.remove_unmapped_resources(cluster_model)
 
         return cluster_model
