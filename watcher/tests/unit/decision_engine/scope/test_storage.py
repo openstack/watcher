@@ -59,6 +59,31 @@ class TestStorageScope(test_utils.CinderResourcesMixin, base.TestCase):
         assert not mock_zone_list.called
 
     @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    @mock.patch.object(
+        cinder_helper.CinderHelper, 'get_volume_type_by_backendname'
+    )
+    def test_get_scoped_model_with_volume_types(
+        self, mock_vt_list, mock_zone_list
+    ):
+        cluster = self.fake_cluster.generate_scenario_1()
+        audit_scope = [{'storage': [{'volume_types': [{'name': 'type_1'}]}]}]
+        mock_zone_list.return_value = [
+            self.create_openstacksdk_storage_service(
+                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
+            )
+            for i in range(2)
+        ]
+        mock_vt_list.side_effect = lambda backend: [
+            'type_0' if backend == 'backend_0' else 'type_1'
+        ]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(
+            ['host_1@backend_1'], list(model.get_all_storage_nodes().keys())
+        )
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
     def test_collect_zones(self, mock_zone_list):
         allowed_nodes = []
         az_scope = [{'name': 'zone_1'}]

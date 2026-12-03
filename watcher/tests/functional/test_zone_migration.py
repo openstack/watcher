@@ -1376,6 +1376,43 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
         self.assertEqual('RECOMMENDED', ap['state'])
         self._assert_efficacy_indicators(ap, planned_live=1, planned_volume=3)
 
+    def test_storage_scope_volume_types(self):
+        """A volume type in the audit scope selects its storage backend."""
+        scope = [
+            {'compute': []},
+            {'storage': [{'volume_types': [{'name': 'type1'}]}]},
+        ]
+        # Both pools have a volume that could be retyped to type1.
+        parameters = {
+            'storage_pools': [
+                {
+                    'src_pool': 'storage-src@backend1#pool1',
+                    'dst_type': 'type1',
+                },
+                {
+                    'src_pool': 'storage-dst@backend2#pool1',
+                    'dst_type': 'type1',
+                },
+            ]
+        }
+
+        actions, plan = self._run_scoped_audit(scope, parameters)
+
+        # NOTE: the volume_types rule keeps every volume on the backends
+        # that provide the selected type, whatever the volume's own type,
+        # so vol-compatible-type is retyped here. This expectation will
+        # need to change when
+        # https://bugs.launchpad.net/watcher/+bug/2180180 is fixed.
+        self.assertEqual('RECOMMENDED', plan['state'])
+        self.assertEqual(1, len(actions))
+        self._assert_action(
+            actions,
+            'volume_migrate',
+            resource_name='vol-compatible-type',
+            migration_type='retype',
+            destination_type='type1',
+        )
+
     # Scope: host_aggregates include
 
     def test_scope_aggregate_include(self):
