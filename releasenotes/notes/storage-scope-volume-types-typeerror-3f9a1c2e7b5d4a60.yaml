@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Fixed audits failing with a ``TypeError`` when the storage audit scope
+    contains a ``volume_types`` rule, because the rule handler was called with
+    a wrong number of arguments.

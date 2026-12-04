@@ -142,9 +142,7 @@ class StorageScope(base.BaseScope):
 
         for rule in storage_scope:
             if 'volume_types' in rule:
-                self._collect_vtype(
-                    rule['volume_types'], allowed_nodes, cluster_model
-                )
+                self._collect_vtype(rule['volume_types'], allowed_nodes)
             elif 'availability_zones' in rule:
                 self._collect_zones(rule['availability_zones'], allowed_nodes)
             elif 'exclude' in rule:
