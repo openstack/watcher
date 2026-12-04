@@ -244,6 +244,8 @@ class ModelRoot(nx.DiGraph, base.Model):
 
         self._subtract_from_resource_cache(source_node.uuid, instance)
         self._add_to_resource_cache(destination_node.uuid, instance)
+        # Keep the instance host consistent with its mapping in the graph
+        instance.host = destination_node.hostname
         return True
 
     @instance_lock
