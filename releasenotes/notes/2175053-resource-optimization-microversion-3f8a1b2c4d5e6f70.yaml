@@ -1,0 +1,19 @@
+---
+fixes:
+  - |
+    The Watcher API now accepts ``resource-optimization`` as the service
+    type in the ``OpenStack-API-Version`` header. ``resource-optimization``
+    is the authoritative OpenStack service type for Watcher, but previously
+    only the legacy ``infra-optim`` alias was recognized, so clients
+    requesting a microversion with ``resource-optimization`` were silently
+    served version 1.0.
+
+    Both names are now accepted. The response ``OpenStack-API-Version``
+    header echoes the service type used by the request, so a request using
+    ``resource-optimization`` is answered with
+    ``resource-optimization <version>``. Requests using the legacy
+    ``infra-optim`` name keep their existing behaviour, and requests without
+    the header continue to default to version 1.0 and report
+    ``infra-optim``.
+
+    See: https://bugs.launchpad.net/watcher/+bug/2175053 for more details.

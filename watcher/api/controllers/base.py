@@ -16,10 +16,16 @@ import datetime
 import functools
 
 import microversion_parse
+import os_service_types
 import wsme
 
 from webob import exc
 from wsme import types as wtypes
+
+
+SERVICE_TYPES = os_service_types.ServiceTypes().get_all_types(
+    'resource-optimization'
+)
 
 
 class APIBase(wtypes.Base):
@@ -76,7 +82,7 @@ class Version:
         :raises: webob.HTTPNotAcceptable
 
         """
-        (self.major, self.minor) = Version.parse_headers(
+        (self.major, self.minor), self.service_type = Version.parse_headers(
             headers, default_version, latest_version
         )
 
@@ -90,20 +96,28 @@ class Version:
         :param headers: webob headers
         :param default_version: version to use if not specified in headers
         :param latest_version: version to use if latest is requested
-        :returns: a tuple of (major, minor) version numbers
+        :returns: a tuple of ((major, minor) version numbers, service type).
+            The service type is ``None`` when the header did not contain a
+            version for any supported service type.
         :raises: webob.HTTPNotAcceptable
 
         """
-        version_str = microversion_parse.get_version(
-            headers, service_type='infra-optim'
-        )
+        version_str = None
+        service_type = None
+        for candidate in SERVICE_TYPES:
+            version_str = microversion_parse.get_version(
+                headers, service_type=candidate
+            )
+            if version_str is not None:
+                service_type = candidate
+                break
 
         minimal_version = (1, 0)
 
         if version_str is None:
             # If requested header is wrong, Watcher answers with the minimal
             # supported version.
-            return minimal_version
+            return minimal_version, None
 
         if version_str.lower() == 'latest':
             parse_str = latest_version
@@ -125,7 +139,7 @@ class Version:
             raise exc.HTTPNotAcceptable(
                 f"Invalid value for {Version.string} header"
             )
-        return version
+        return version, service_type
 
     def __gt__(self, other):
         return (self.major, self.minor) > (other.major, other.minor)

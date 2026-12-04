@@ -89,6 +89,35 @@ tests:
     response_strings:
       - API microversion 1.5 or higher is required
 
+  # --- Validate new header resource-optimization ---
+
+  - name: skip first action using resource-optimization header with version 1.5
+    PATCH: /actions/$HISTORY['list actions for action plan'].$RESPONSE['$.actions[0].uuid']
+    request_headers:
+      openstack-api-version: resource-optimization 1.5
+    data:
+      - op: replace
+        path: /state
+        value: SKIPPED
+    status: 200
+    response_headers:
+      openstack-api-version: resource-optimization 1.5
+    response_json_paths:
+      $.state: SKIPPED
+      $.status_message: Action skipped by user.
+
+  - name: skip action rejected using resource-optimization header with version 1.4
+    PATCH: /actions/$HISTORY['list actions for action plan'].$RESPONSE['$.actions[0].uuid']
+    request_headers:
+      openstack-api-version: resource-optimization 1.4
+    data:
+      - op: replace
+        path: /state
+        value: SKIPPED
+    status: 400
+    response_strings:
+      - API microversion 1.5 or higher is required
+
   # --- Skip the first action with microversion 1.5 ---
 
   - name: skip first action
