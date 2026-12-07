@@ -23,9 +23,42 @@ from watcher.decision_engine.model.notification import filtering
 
 LOG = log.getLogger(__name__)
 
+# Capacity fields that are not reported by all cinder drivers. On a
+# cinderclient Pool object they are absent attributes (not None) when the
+# driver does not report them.
+optional_capacity_fields = [
+    "total_capacity_gb",
+    "free_capacity_gb",
+    "provisioned_capacity_gb",
+    "allocated_capacity_gb",
+]
+
+
+def _extract_optional_pool_fields(pool_obj):
+    """Extract optional pool fields from a cinderclient Pool object.
+
+    These fields are not reported by all cinder drivers, so only include
+    them when the driver actually reported a value. A cinderclient Pool
+    object is built from the data the driver reported, so fields that were
+    not reported are absent attributes (not None). Accessing them directly
+    would raise AttributeError, hence the use of getattr with a default.
+
+    :param pool_obj: cinderclient Pool object from the Cinder helper
+    :returns: Dictionary containing optional fields that are present
+    """
+    pool_data = {}
+    # total_volumes is an absent attribute when the driver does not report it
+    total_volumes = getattr(pool_obj, "total_volumes", None)
+    if total_volumes:
+        pool_data["total_volumes"] = total_volumes
+    for field in optional_capacity_fields:
+        value = getattr(pool_obj, field, None)
+        if value is not None:
+            pool_data[field] = value
+    return pool_data
+
 
 class CinderNotification(base.NotificationEndpoint):
-
     def __init__(self, collector):
         super(CinderNotification, self).__init__(collector)
         self._cinder = None
@@ -38,13 +71,20 @@ class CinderNotification(base.NotificationEndpoint):
 
     def update_pool(self, pool, data):
         """Update the storage pool using the notification data."""
-        pool.update({
-            "total_capacity_gb": data['total'],
-            "free_capacity_gb": data['free'],
-            "provisioned_capacity_gb": data['provisioned'],
-            "allocated_capacity_gb": data['allocated'],
-            "virtual_free": data['virtual_free']
-        })
+        pool_data = {}
+        # these fields are not reported by all cinder drivers, so only update
+        # them if they are present
+        if "virtual_free" in data:
+            pool_data["virtual_free"] = data["virtual_free"]
+        if "total" in data:
+            pool_data["total_capacity_gb"] = data["total"]
+        if "free" in data:
+            pool_data["free_capacity_gb"] = data["free"]
+        if "provisioned" in data:
+            pool_data["provisioned_capacity_gb"] = data["provisioned"]
+        if "allocated" in data:
+            pool_data["allocated_capacity_gb"] = data["allocated"]
+        pool.update(pool_data)
 
         node_name = pool.name.split("#")[0]
         node = self.get_or_create_node(node_name)
@@ -56,13 +96,9 @@ class CinderNotification(base.NotificationEndpoint):
         if not pool:
             return
         _pool = self.cinder.get_storage_pool_by_name(pool.name)
-        pool.update({
-            "total_volumes": _pool.total_volumes,
-            "total_capacity_gb": _pool.total_capacity_gb,
-            "free_capacity_gb": _pool.free_capacity_gb,
-            "provisioned_capacity_gb": _pool.provisioned_capacity_gb,
-            "allocated_capacity_gb": _pool.allocated_capacity_gb
-        })
+        pool_data = _extract_optional_pool_fields(_pool)
+        pool.update(pool_data)
+
         node_name = pool.name.split("#")[0]
         node = self.get_or_create_node(node_name)
         self.cluster_data_model.map_pool(pool, node)
@@ -74,13 +110,15 @@ class CinderNotification(base.NotificationEndpoint):
             _node = self.cinder.get_storage_node_by_name(name)
             _volume_type = self.cinder.get_volume_type_by_backendname(
                 # name is formatted as host@backendname
-                name.split('@')[1])
+                name.split("@")[1]
+            )
             storage_node = element.StorageNode(
                 host=_node.host,
                 zone=_node.zone,
                 state=_node.state,
                 status=_node.status,
-                volume_type=_volume_type)
+                volume_type=_volume_type,
+            )
             return storage_node
         except Exception as exc:
             LOG.exception(exc)
@@ -106,13 +144,8 @@ class CinderNotification(base.NotificationEndpoint):
         """Create the storage pool by querying the Cinder API."""
         try:
             _pool = self.cinder.get_storage_pool_by_name(pool_name)
-            pool = element.Pool(
-                name=_pool.name,
-                total_volumes=_pool.total_volumes,
-                total_capacity_gb=_pool.total_capacity_gb,
-                free_capacity_gb=_pool.free_capacity_gb,
-                provisioned_capacity_gb=_pool.provisioned_capacity_gb,
-                allocated_capacity_gb=_pool.allocated_capacity_gb)
+            pool_data = _extract_optional_pool_fields(_pool)
+            pool = element.Pool(name=_pool.name, **pool_data)
             return pool
         except Exception as exc:
             LOG.exception(exc)
@@ -138,9 +171,10 @@ class CinderNotification(base.NotificationEndpoint):
             if pool_name:
                 self.get_or_create_pool(pool_name)
         except exception.PoolNotFound:
-            LOG.warning("Could not find storage pool %(pool)s for "
-                        "volume %(volume)s",
-                        dict(pool=pool_name, volume=volume_id))
+            LOG.warning(
+                "Could not find storage pool %(pool)s for volume %(volume)s",
+                dict(pool=pool_name, volume=volume_id),
+            )
         try:
             return self.cluster_data_model.get_volume_by_uuid(volume_id)
         except exception.VolumeNotFound:
@@ -153,37 +187,42 @@ class CinderNotification(base.NotificationEndpoint):
         """Update the volume using the notification data."""
 
         def _keyReplace(key):
-            if key == 'instance_uuid':
-                return 'server_id'
-            if key == 'id':
-                return 'attachment_id'
+            if key == "instance_uuid":
+                return "server_id"
+            if key == "id":
+                return "attachment_id"
 
         attachments = [
-            {_keyReplace(k): v for k, v in iter(d.items())
-                if k in ('instance_uuid', 'id')}
-            for d in data['volume_attachment']
+            {
+                _keyReplace(k): v
+                for k, v in iter(d.items())
+                if k in ("instance_uuid", "id")
+            }
+            for d in data["volume_attachment"]
         ]
 
         # glance_metadata is provided if volume is bootable
         bootable = False
-        if 'glance_metadata' in data:
+        if "glance_metadata" in data:
             bootable = True
 
-        volume.update({
-            "name": data['display_name'] or "",
-            "size": data['size'],
-            "status": data['status'],
-            "attachments": attachments,
-            "snapshot_id": data['snapshot_id'] or "",
-            "project_id": data['tenant_id'],
-            "metadata": data['metadata'],
-            "bootable": bootable
-            })
+        volume.update(
+            {
+                "name": data["display_name"] or "",
+                "size": data["size"],
+                "status": data["status"],
+                "attachments": attachments,
+                "snapshot_id": data["snapshot_id"] or "",
+                "project_id": data["tenant_id"],
+                "metadata": data["metadata"],
+                "bootable": bootable,
+            }
+        )
 
         try:
             # if volume is under pool, let's update pool element.
             # get existing pool or create pool by cinder api
-            pool = self.get_or_create_pool(data['host'])
+            pool = self.get_or_create_pool(data["host"])
             self.update_pool_by_api(pool)
 
         except exception.PoolNotFound as exc:
@@ -195,14 +234,15 @@ class CinderNotification(base.NotificationEndpoint):
     def update_volume_mapping(self, volume, pool):
         if pool is None:
             self.cluster_data_model.add_volume(volume)
-            LOG.debug("Volume %s not yet attached to any pool: skipping",
-                      volume.uuid)
+            LOG.debug(
+                "Volume %s not yet attached to any pool: skipping", volume.uuid
+            )
             return
         try:
             try:
-                current_pool = (
-                    self.cluster_data_model.get_pool_by_volume(
-                        volume) or self.get_or_create_pool(pool.name))
+                current_pool = self.cluster_data_model.get_pool_by_volume(
+                    volume
+                ) or self.get_or_create_pool(pool.name)
             except exception.PoolNotFound as exc:
                 LOG.exception(exc)
                 # If we can't create the pool,
@@ -211,8 +251,9 @@ class CinderNotification(base.NotificationEndpoint):
 
             LOG.debug("Mapped pool %s found", pool.name)
             if current_pool and pool != current_pool:
-                LOG.debug("Unmapping volume %s from %s",
-                          volume.uuid, pool.name)
+                LOG.debug(
+                    "Unmapping volume %s from %s", volume.uuid, pool.name
+                )
                 self.cluster_data_model.unmap_volume(volume, current_pool)
         except exception.VolumeNotFound:
             # The instance didn't exist yet so we map it for the first time
@@ -240,29 +281,30 @@ class CinderNotification(base.NotificationEndpoint):
 
 
 class CapacityNotificationEndpoint(CinderNotification):
-
     @property
     def filter_rule(self):
         """Cinder capacity notification filter"""
         return filtering.NotificationFilter(
-            publisher_id=r'capacity.*',
-            event_type='capacity.pool',
+            publisher_id=r"capacity.*",
+            event_type="capacity.pool",
         )
 
     def info(self, ctxt, publisher_id, event_type, payload, metadata):
         ctxt.request_id = metadata['message_id']
         ctxt.project_domain = event_type
-        LOG.info("Event '%(event)s' received from %(publisher)s "
-                 "with metadata %(metadata)s",
-                 dict(event=event_type,
-                      publisher=publisher_id,
-                      metadata=metadata))
+        LOG.info(
+            "Event '%(event)s' received from %(publisher)s "
+            "with metadata %(metadata)s",
+            dict(event=event_type, publisher=publisher_id, metadata=metadata),
+        )
         LOG.debug(payload)
         if not self.cluster_data_model:
-            LOG.debug('Storage CDM has not yet been built; ignoring '
-                      'notifications until an audit is performed.')
+            LOG.debug(
+                "Storage CDM has not yet been built; ignoring "
+                "notifications until an audit is performed."
+            )
             return
-        name = payload['name_to_id']
+        name = payload["name_to_id"]
         try:
             pool = self.get_or_create_pool(name)
             self.update_pool(pool, payload)
@@ -271,125 +313,125 @@ class CapacityNotificationEndpoint(CinderNotification):
 
 
 class VolumeNotificationEndpoint(CinderNotification):
-    publisher_id_regex = r'^volume.*'
+    publisher_id_regex = r"^volume.*"
 
 
 class VolumeCreateEnd(VolumeNotificationEndpoint):
-
     @property
     def filter_rule(self):
         """Cinder volume notification filter"""
         return filtering.NotificationFilter(
             publisher_id=self.publisher_id_regex,
-            event_type='volume.create.end',
+            event_type="volume.create.end",
         )
 
     def info(self, ctxt, publisher_id, event_type, payload, metadata):
         ctxt.request_id = metadata['message_id']
         ctxt.project_domain = event_type
-        LOG.info("Event '%(event)s' received from %(publisher)s "
-                 "with metadata %(metadata)s",
-                 dict(event=event_type,
-                      publisher=publisher_id,
-                      metadata=metadata))
+        LOG.info(
+            "Event '%(event)s' received from %(publisher)s "
+            "with metadata %(metadata)s",
+            dict(event=event_type, publisher=publisher_id, metadata=metadata),
+        )
         LOG.debug(payload)
         if not self.cluster_data_model:
-            LOG.debug('Storage CDM has not yet been built; ignoring '
-                      'notifications until an audit is performed.')
+            LOG.debug(
+                "Storage CDM has not yet been built; ignoring "
+                "notifications until an audit is performed."
+            )
             return
-        volume_id = payload['volume_id']
-        poolname = payload['host']
+        volume_id = payload["volume_id"]
+        poolname = payload["host"]
         volume = self.get_or_create_volume(volume_id, poolname)
         self.update_volume(volume, payload)
 
 
 class VolumeUpdateEnd(VolumeNotificationEndpoint):
-
     @property
     def filter_rule(self):
         """Cinder volume notification filter"""
         return filtering.NotificationFilter(
             publisher_id=self.publisher_id_regex,
-            event_type='volume.update.end',
+            event_type="volume.update.end",
         )
 
     def info(self, ctxt, publisher_id, event_type, payload, metadata):
         ctxt.request_id = metadata['message_id']
         ctxt.project_domain = event_type
-        LOG.info("Event '%(event)s' received from %(publisher)s "
-                 "with metadata %(metadata)s",
-                 dict(event=event_type,
-                      publisher=publisher_id,
-                      metadata=metadata))
+        LOG.info(
+            "Event '%(event)s' received from %(publisher)s "
+            "with metadata %(metadata)s",
+            dict(event=event_type, publisher=publisher_id, metadata=metadata),
+        )
         LOG.debug(payload)
         if not self.cluster_data_model:
-            LOG.debug('Storage CDM has not yet been built; ignoring '
-                      'notifications until an audit is performed.')
+            LOG.debug(
+                "Storage CDM has not yet been built; ignoring "
+                "notifications until an audit is performed."
+            )
             return
-        volume_id = payload['volume_id']
-        poolname = payload['host']
+        volume_id = payload["volume_id"]
+        poolname = payload["host"]
         volume = self.get_or_create_volume(volume_id, poolname)
         self.update_volume(volume, payload)
 
 
 class VolumeAttachEnd(VolumeUpdateEnd):
-
     @property
     def filter_rule(self):
         """Cinder volume notification filter"""
         return filtering.NotificationFilter(
             publisher_id=self.publisher_id_regex,
-            event_type='volume.attach.end',
+            event_type="volume.attach.end",
         )
 
 
 class VolumeDetachEnd(VolumeUpdateEnd):
-
     @property
     def filter_rule(self):
         """Cinder volume notification filter"""
         return filtering.NotificationFilter(
             publisher_id=self.publisher_id_regex,
-            event_type='volume.detach.end',
+            event_type="volume.detach.end",
         )
 
 
 class VolumeResizeEnd(VolumeUpdateEnd):
-
     @property
     def filter_rule(self):
         """Cinder volume notification filter"""
         return filtering.NotificationFilter(
             publisher_id=self.publisher_id_regex,
-            event_type='volume.resize.end',
+            event_type="volume.resize.end",
         )
 
 
 class VolumeDeleteEnd(VolumeNotificationEndpoint):
-
     @property
     def filter_rule(self):
         """Cinder volume notification filter"""
         return filtering.NotificationFilter(
             publisher_id=self.publisher_id_regex,
-            event_type='volume.delete.end',
+            event_type="volume.delete.end",
         )
 
     def info(self, ctxt, publisher_id, event_type, payload, metadata):
         ctxt.request_id = metadata['message_id']
         ctxt.project_domain = event_type
-        LOG.info("Event '%(event)s' received from %(publisher)s "
-                 "with metadata %(metadata)s",
-                 dict(event=event_type,
-                      publisher=publisher_id,
-                      metadata=metadata))
+        LOG.info(
+            "Event '%(event)s' received from %(publisher)s "
+            "with metadata %(metadata)s",
+            dict(event=event_type, publisher=publisher_id, metadata=metadata),
+        )
         LOG.debug(payload)
         if not self.cluster_data_model:
-            LOG.debug('Storage CDM has not yet been built; ignoring '
-                      'notifications until an audit is performed.')
+            LOG.debug(
+                "Storage CDM has not yet been built; ignoring "
+                "notifications until an audit is performed."
+            )
             return
-        volume_id = payload['volume_id']
-        poolname = payload['host']
+        volume_id = payload["volume_id"]
+        poolname = payload["host"]
         volume = self.get_or_create_volume(volume_id, poolname)
 
         try:
