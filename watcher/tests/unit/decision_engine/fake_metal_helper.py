@@ -32,14 +32,13 @@ def get_mock_metal_node(
     # which expect it to match the fake cluster model.
     hostname = hostname or "compute-" + str(uuid.uuid4()).split('-')[0]
 
-    hypervisor_node_dict = {
-        'hypervisor_hostname': hostname,
-        'running_vms': running_vms,
-        'service': {'host': hostname},
-        'state': compute_state,
-    }
-    hypervisor_node = mock.Mock(**hypervisor_node_dict)
-    hypervisor_node.to_dict.return_value = hypervisor_node_dict
+    servers = [mock.Mock() for _ in range(running_vms)]
+
+    hypervisor_node = mock.Mock()
+    hypervisor_node.hypervisor_hostname = hostname
+    hypervisor_node.service_host = hostname
+    hypervisor_node.state = compute_state
+    hypervisor_node.servers = servers
 
     node = mock.Mock()
     node.get_power_state.return_value = power_state

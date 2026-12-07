@@ -142,6 +142,38 @@ class TestNovaHelper(test_utils.NovaResourcesMixin, base.TestCase):
             compute_node, nova_helper.Hypervisor.from_openstacksdk(hypervisor)
         )
 
+    def test_get_compute_node_by_uuid_with_servers(self):
+        nova_util = nova_helper.NovaHelper()
+        hypervisor_id = utils.generate_uuid()
+        hypervisor_name = "fake_hypervisor_1"
+        hypervisor = self.create_openstacksdk_hypervisor(
+            id=hypervisor_id, name=hypervisor_name
+        )
+        self.mock_connection.compute.hypervisors.return_value = [hypervisor]
+        # verify that the compute node is obtained by scanning the
+        # hypervisor list when with_servers is requested
+        compute_node = nova_util.get_compute_node_by_uuid(
+            hypervisor_id, with_servers=True
+        )
+        self.mock_connection.compute.hypervisors.assert_called_once_with(
+            details=True, with_servers=True, id=hypervisor_id
+        )
+        self.assertEqual(
+            compute_node, nova_helper.Hypervisor.from_openstacksdk(hypervisor)
+        )
+
+    def test_get_compute_node_by_uuid_with_servers_not_found(self):
+        nova_util = nova_helper.NovaHelper()
+        hypervisor_id = utils.generate_uuid()
+        self.mock_connection.compute.hypervisors.return_value = []
+        # verify that a missing uuid raises ComputeNodeNotFound
+        self.assertRaises(
+            exception.ComputeNodeNotFound,
+            nova_util.get_compute_node_by_uuid,
+            hypervisor_id,
+            with_servers=True,
+        )
+
     def test_get_instance_list(self):
         nova_util = nova_helper.NovaHelper()
         # Call it once with no filters.
@@ -1412,6 +1444,30 @@ class TestNovaHelper(test_utils.NovaResourcesMixin, base.TestCase):
         self.assertEqual(
             hypervisor2_name, compute_nodes[1].hypervisor_hostname
         )
+
+    def test_get_compute_node_list_with_servers(self):
+        nova_util = nova_helper.NovaHelper()
+        hypervisor_id = utils.generate_uuid()
+        server = {'uuid': utils.generate_uuid(), 'name': 'server_1'}
+        hypervisor = self.create_openstacksdk_hypervisor(
+            id=hypervisor_id,
+            name="fake_hypervisor_1",
+            hypervisor_type="ironic",
+            servers=[server],
+        )
+
+        self.mock_connection.compute.hypervisors.return_value = [hypervisor]
+
+        compute_nodes = nova_util.get_compute_node_list(
+            filter_ironic_nodes=False, with_servers=True
+        )
+
+        self.mock_connection.compute.hypervisors.assert_called_once_with(
+            details=True, with_servers=True
+        )
+        self.assertEqual(1, len(compute_nodes))
+        self.assertEqual(hypervisor_id, compute_nodes[0].uuid)
+        self.assertEqual(server, compute_nodes[0].servers[0])
 
     def test_find_instance(self):
         nova_util = nova_helper.NovaHelper()

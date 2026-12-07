@@ -39,10 +39,10 @@ class MockMetalNode(m_helper_base.BaseMetalNode):
 
 
 class MockMetalHelper(m_helper_base.BaseMetalHelper):
-    def list_compute_nodes(self):
+    def list_compute_nodes(self, with_servers=False):
         pass
 
-    def get_node(self, node_id):
+    def get_node(self, node_id, with_servers=False):
         pass
 
 
