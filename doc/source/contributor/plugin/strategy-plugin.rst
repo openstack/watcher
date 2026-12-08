@@ -255,10 +255,8 @@ section in config file.
 
 If you want to use Ceilometer but with your own metrics database backend,
 please refer to the `Ceilometer developer guide`_. The list of the available
-Ceilometer backends is located here_. The `Ceilosca`_ project is a good example
-of how to create your own pluggable backend. Moreover, if your strategy
-requires new metrics not covered by Ceilometer, you can add them through a
-`Ceilometer plugin`_.
+Ceilometer backends is located here_. If your strategy requires new metrics not
+covered by Ceilometer, you can add them through a `Ceilometer plugin`_.
 
 
 .. _`DataSourceManager`: https://github.com/openstack/watcher/blob/master/watcher/datasource/manager.py
@@ -267,8 +265,7 @@ requires new metrics not covered by Ceilometer, you can add them through a
 .. _`Aetos`: https://docs.openstack.org/aetos/latest/
 .. _`here`: https://docs.openstack.org/ceilometer/latest/contributor/install/dbreco.html#choosing-a-database-backend
 .. _`Ceilometer plugin`: https://docs.openstack.org/ceilometer/latest/contributor/plugins.html
-.. _`Ceilosca`: https://github.com/openstack/monasca-ceilometer/blob/master/ceilosca/ceilometer/storage/impl_monasca.py
-.. _`Gnocchi`: https://gnocchi.xyz/
+.. _`Gnocchi`: https://github.com/gnocchixyz/gnocchi
 
 Read usage metrics using the Watcher Datasource Helper
 ------------------------------------------------------
