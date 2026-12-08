@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Storage capacity balance audits now account for capacity reserved by
+    earlier planned volume moves in each destination pool. This prevents
+    later moves from exceeding the pool's oversubscription limit.
