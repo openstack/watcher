@@ -27,9 +27,9 @@ defines a set of abstract methods and/or properties that you will have to
 implement:
 
  - The :py:attr:`~.BaseAction.schema` is an abstract property that you have to
-   implement. This is the first function to be called by the
-   :ref:`applier <watcher_applier_definition>` before any further processing
-   and its role is to validate the input parameters that were provided to it.
+   implement. It describes the accepted input parameters as a JSON Schema. The
+   :ref:`applier <watcher_applier_definition>` validates the input parameters
+   against it when it loads the action, before any further processing.
  - The :py:meth:`~.BaseAction.pre_condition` is called before the execution of
    an action. This method is a hook that can be used to perform some
    initializations or to make some more advanced validation on its input
@@ -52,8 +52,6 @@ Here is an example showing how you can write a plugin called ``DummyAction``:
 
     # Filepath = <PROJECT_DIR>/thirdparty/dummy.py
     # Import path = thirdparty.dummy
-    import voluptuous
-
     from watcher.applier.actions import base
 
 
@@ -61,11 +59,15 @@ Here is an example showing how you can write a plugin called ``DummyAction``:
 
         @property
         def schema(self):
-            return voluptuous.Schema({})
+            return {
+                'type': 'object',
+                'properties': {},
+                'additionalProperties': False,
+            }
 
         def execute(self):
-            # Does nothing
-            pass  # Only returning False is considered as a failure
+            # Does nothing. Only returning True is considered as a success
+            return True
 
         def revert(self):
             # Does nothing
@@ -79,6 +81,9 @@ Here is an example showing how you can write a plugin called ``DummyAction``:
             # Nothing done here
             pass
 
+        def get_description(self):
+            return "Dummy action doing nothing"
+
 
 This implementation is the most basic one. So in order to get a better
 understanding on how to implement a more advanced action, have a look at the
@@ -87,12 +92,17 @@ understanding on how to implement a more advanced action, have a look at the
 Input validation
 ----------------
 
-As you can see in the previous example, we are using `Voluptuous`_ to validate
-the input parameters of an action. So if you want to learn more about how to
-work with `Voluptuous`_, you can have a look at their `documentation`_:
+As you can see in the previous example, the :py:attr:`~.BaseAction.schema`
+property returns a `JSON Schema`_ as a Python dictionary. The applier validates
+the input parameters of the action against it with the `jsonschema`_ library
+when it loads the action, before executing it. So if you want to learn more
+about how to write such a schema, you can have a look at the
+`JSON Schema documentation`_ and at the ``schema`` property of the built-in
+actions, such as the ``Nop`` action in ``watcher/applier/actions/nop.py``.
 
-.. _Voluptuous: https://github.com/alecthomas/voluptuous
-.. _documentation: https://github.com/alecthomas/voluptuous/blob/master/README.md
+.. _JSON Schema: https://json-schema.org/
+.. _jsonschema: https://python-jsonschema.readthedocs.io/
+.. _JSON Schema documentation: https://json-schema.org/understanding-json-schema/
 
 
 Define configuration parameters
@@ -148,16 +158,10 @@ should implement:
 .. autoclass:: watcher.applier.actions.base.BaseAction
     :members:
     :special-members: __init__
+    :exclude-members: schema
     :noindex:
 
-    .. py:attribute:: schema
-
-        Defines a Schema that the input parameters shall comply to
-
-        :returns: A schema declaring the input parameters this action should be
-                  provided along with their respective constraints
-                  (e.g. type, value range, ...)
-        :rtype: :py:class:`voluptuous.Schema` instance
+    .. autoproperty:: schema
 
 
 Register a new entry point
@@ -197,9 +201,7 @@ At this point, you can use your new action plugin in your :ref:`strategy plugin
 
     # [...]
     self.solution.add_action(
-        action_type="dummy",  # Name of the entry point we registered earlier
-        applies_to="",
-        input_parameters={})
+        action_type="dummy")  # Name of the entry point we registered earlier
 
 By doing so, your action will be saved within the Watcher Database, ready to be
 processed by the planner for creating an action plan which can then be executed

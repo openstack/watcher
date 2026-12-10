@@ -122,9 +122,9 @@ class BaseAction(loadable.Loadable, metaclass=abc.ABCMeta):
     def schema(self):
         """Defines a Schema that the input parameters shall comply to
 
-        :returns: A schema declaring the input parameters this action should be
-                  provided along with their respective constraints
-        :rtype: :py:class:`jsonschema.Schema` instance
+        :returns: A JSON Schema declaring the input parameters this action
+                  should be provided along with their respective constraints
+        :rtype: dict
         """
         raise NotImplementedError()
 
