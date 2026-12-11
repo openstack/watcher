@@ -22,6 +22,7 @@ from oslo_versionedobjects import fixture
 from watcher.common import exception
 from watcher.common import rpc
 from watcher.notifications import base as notificationbase
+from watcher.notifications import exception as exception_notifications
 from watcher.objects import base
 from watcher.objects import fields as wfields
 from watcher.tests.unit import base as testbase
@@ -378,6 +379,26 @@ class TestNotificationObjectVersions(testbase.TestCase):
         new_hash = checker.get_hashes(extra_data_func=get_extra_data)
 
         self.assertNotEqual(old_hash, new_hash)
+
+
+class TestExceptionPayload(testbase.TestCase):
+    def test_from_exception_without_exception(self):
+        payload = exception_notifications.ExceptionPayload.from_exception()
+
+        self.assertIsNone(payload)
+
+    def test_from_exception_with_handled_exception(self):
+        try:
+            raise exception.WatcherException("TEST")
+        except exception.WatcherException:
+            payload = exception_notifications.ExceptionPayload.from_exception()
+
+        self.assertEqual('WatcherException', payload.exception)
+        self.assertEqual('TEST', payload.exception_message)
+        self.assertEqual(
+            'test_from_exception_with_handled_exception', payload.function_name
+        )
+        self.assertEqual(__name__, payload.module_name)
 
 
 def get_extra_data(obj_class):

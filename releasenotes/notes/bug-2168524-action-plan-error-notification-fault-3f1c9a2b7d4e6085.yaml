@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    When an action plan is marked as failed because one or more actions
+    failed, the ``action_plan.execution.error`` notification now contains
+    a null ``fault`` field. Previously, the field contained an
+    ``IndexError`` raised while building the notification.
+    See `bug 2168524 <https://bugs.launchpad.net/watcher/+bug/2168524>`_.

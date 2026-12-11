@@ -387,6 +387,37 @@ class TestActionPlanNotification(base.DbTestCase):
             notification,
         )
 
+    def test_send_action_plan_action_with_error_without_exception(self):
+        # An action plan is marked as FAILED when one of its actions failed,
+        # without any exception being handled at that point.
+        action_plan = utils.create_test_action_plan(
+            mock.Mock(),
+            state=objects.action_plan.State.FAILED,
+            audit_id=self.audit.id,
+            strategy_id=self.strategy.id,
+            audit=self.audit,
+            strategy=self.strategy,
+        )
+
+        notifications.action_plan.send_action_notification(
+            mock.MagicMock(),
+            action_plan,
+            host='node0',
+            action='execution',
+            priority='error',
+            phase='error',
+        )
+
+        self.assertEqual(1, self.m_notifier.error.call_count)
+        notification = self.m_notifier.error.call_args[1]
+        self.assertEqual(
+            "action_plan.execution.error", notification['event_type']
+        )
+        payload = notification['payload']['watcher_object.data']
+        self.assertIn('fault', payload)
+        self.assertIsNone(payload['fault'])
+        self.assertEqual('FAILED', payload['state'])
+
     def test_send_action_plan_action_with_error(self):
         action_plan = utils.create_test_action_plan(
             mock.Mock(),
