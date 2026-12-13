@@ -334,3 +334,35 @@ class TestHostMaintenanceScoped(base.WatcherFunctionalTestCase):
         self._create_scoped_audit_expect_failed(
             scope=scope, parameters={'maintenance_node': 'compute-1'}
         )
+
+    # Negative: scope does not match the audit scope schema
+
+    def _assert_invalid_scope_rejected(self, scope):
+        """POST a template with a badly shaped scope and expect a 400."""
+        resp = self.admin_api.post(
+            '/audit_templates',
+            {
+                'name': 'invalid-scope',
+                'goal': 'cluster_maintaining',
+                'strategy': 'host_maintenance',
+                'scope': scope,
+            },
+        )
+        self.assertEqual(400, resp.status_code, resp.text)
+        self.assertIn('Invalid audit scope', resp.text)
+
+        resp = self.admin_api.get('/audit_templates')
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertEqual([], resp.json()['audit_templates'])
+
+    def test_scope_unknown_exclude_key(self):
+        """An unknown key in an exclude item is rejected with 400."""
+        self._assert_invalid_scope_rejected(
+            [{'compute': [{'exclude': [{'unknown_key': [{'name': 'x'}]}]}]}]
+        )
+
+    def test_scope_wrong_value_type(self):
+        """A string where a list is expected is rejected with 400."""
+        self._assert_invalid_scope_rejected(
+            [{'compute': [{'exclude': [{'instances': 'vm-1'}]}]}]
+        )
