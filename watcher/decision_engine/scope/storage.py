@@ -161,13 +161,15 @@ class StorageScope(base.BaseScope):
             return cluster_model
 
         for rule in storage_scope:
+            # One scope entry may contain more than one key. Apply each
+            # key instead of stopping at the first match.
             if 'volume_types' in rule:
                 has_node_filter = True
                 self._collect_vtype(rule['volume_types'], allowed_nodes)
-            elif 'availability_zones' in rule:
+            if 'availability_zones' in rule:
                 has_node_filter = True
                 self._collect_zones(rule['availability_zones'], allowed_nodes)
-            elif 'exclude' in rule:
+            if 'exclude' in rule:
                 self.exclude_resources(
                     rule['exclude'],
                     pools=pools_to_exclude,

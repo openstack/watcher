@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    A storage audit scope entry can contain more than one key. Watcher now
+    applies ``volume_types``, ``availability_zones``, and ``exclude`` from
+    the same entry. Previously only the first key was applied.
