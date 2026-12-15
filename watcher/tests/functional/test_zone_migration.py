@@ -22,6 +22,8 @@ and two helpers (NovaHelper + CinderHelper) to generate ``migrate``
 migrate/retype) actions.
 """
 
+import copy
+
 from watcher.tests.functional import base
 from watcher.tests.functional import topology
 
@@ -1412,6 +1414,125 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
             migration_type='retype',
             destination_type='type1',
         )
+
+    # Scope: storage availability_zones and exclude
+
+    VOL_FREE_ID = 'cccc0002-0000-0000-0000-000000000002'
+    VOL_DST_ID = 'cccc0003-0000-0000-0000-000000000003'
+
+    def _load_zoned_storage(self, drop_src_pool=False):
+        """Load STORAGE_TOPOLOGY with one availability zone per node.
+
+        storage-src@backend1 is in zone-src and storage-dst@backend2 in
+        zone-dst. With drop_src_pool, the source pool is left out of the
+        Cinder pool list while its volumes still report it as their host,
+        so the collector keeps them in the model without a pool.
+        """
+        storage_topology = copy.deepcopy(STORAGE_TOPOLOGY)
+        storage_topology.storage_nodes = [
+            topology.StorageNode(host='storage-src@backend1', zone='zone-src'),
+            topology.StorageNode(host='storage-dst@backend2', zone='zone-dst'),
+        ]
+        if drop_src_pool:
+            storage_topology.pools = [
+                pool
+                for pool in storage_topology.pools
+                if pool.name != 'storage-src@backend1#pool1'
+            ]
+        self.load_storage_topology(storage_topology)
+
+    def _run_storage_scoped_retype(self, storage_scope):
+        """Retype the volumes of the source pool to type2 within a scope."""
+        return self._run_scoped_audit(
+            [{'compute': []}, {'storage': storage_scope}],
+            {
+                'storage_pools': [
+                    {
+                        'src_pool': 'storage-src@backend1#pool1',
+                        'dst_type': 'type2',
+                    }
+                ],
+                'parallel_total': 6,
+                'parallel_per_pool': 4,
+                'parallel_per_node': 2,
+            },
+        )
+
+    def _assert_retyped(self, actions, names):
+        self.assertEqual(
+            sorted(names),
+            sorted(a['input_parameters']['resource_name'] for a in actions),
+        )
+        for name in names:
+            self._assert_action(
+                actions,
+                'volume_migrate',
+                resource_name=name,
+                migration_type='retype',
+                destination_type='type2',
+            )
+
+    def test_storage_scope_unmatched_zone(self):
+        """A zone with no storage node leaves no volume to act on."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype(
+            [{'availability_zones': [{'name': 'zone-missing'}]}]
+        )
+
+        self.assertEqual(0, len(actions))
+        self.assertEqual('SUCCEEDED', plan['state'])
+
+    def test_storage_scope_matched_zone(self):
+        """A zone keeps the volumes of its storage nodes."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype(
+            [{'availability_zones': [{'name': 'zone-src'}]}]
+        )
+
+        self.assertEqual('RECOMMENDED', plan['state'])
+        self._assert_retyped(
+            actions, ['vol-attached', 'vol-free', 'vol-compatible-type']
+        )
+
+    def test_storage_scope_zone_excluding_volume_outside(self):
+        """Excluding a volume outside the matched zone does not fail."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype(
+            [
+                {'availability_zones': [{'name': 'zone-src'}]},
+                {'exclude': [{'volumes': [{'uuid': self.VOL_DST_ID}]}]},
+            ]
+        )
+
+        self.assertEqual('RECOMMENDED', plan['state'])
+        self._assert_retyped(
+            actions, ['vol-attached', 'vol-free', 'vol-compatible-type']
+        )
+
+    def test_storage_scope_exclude_only(self):
+        """A scope with only exclude rules keeps the other volumes."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype(
+            [{'exclude': [{'volumes': [{'uuid': self.VOL_FREE_ID}]}]}]
+        )
+
+        self.assertEqual('RECOMMENDED', plan['state'])
+        self._assert_retyped(actions, ['vol-attached', 'vol-compatible-type'])
+
+    def test_storage_scope_unmatched_zone_with_unmapped_volumes(self):
+        """Volumes without a pool in the model are outside any zone."""
+        self._load_zoned_storage(drop_src_pool=True)
+
+        actions, plan = self._run_storage_scoped_retype(
+            [{'availability_zones': [{'name': 'zone-missing'}]}]
+        )
+
+        self.assertEqual(0, len(actions))
+        self.assertEqual('SUCCEEDED', plan['state'])
 
     # Scope: host_aggregates include
 

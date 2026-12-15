@@ -84,6 +84,198 @@ class TestStorageScope(test_utils.CinderResourcesMixin, base.TestCase):
         )
 
     @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    def test_get_scoped_model_with_unmatched_zones(self, mock_zone_list):
+        cluster = self.fake_cluster.generate_scenario_1()
+        audit_scope = [
+            {'storage': [{'availability_zones': [{'name': 'internal'}]}]}
+        ]
+        mock_zone_list.return_value = [
+            self.create_openstacksdk_storage_service(
+                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
+            )
+            for i in range(2)
+        ]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(0, len(model))
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    @mock.patch.object(
+        cinder_helper.CinderHelper, 'get_volume_type_by_backendname'
+    )
+    def test_get_scoped_model_with_unmatched_volume_types(
+        self, mock_vt_list, mock_zone_list
+    ):
+        cluster = self.fake_cluster.generate_scenario_1()
+        audit_scope = [{'storage': [{'volume_types': [{'name': 'type_x'}]}]}]
+        mock_zone_list.return_value = [
+            self.create_openstacksdk_storage_service(
+                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
+            )
+            for i in range(2)
+        ]
+        mock_vt_list.return_value = ['type_0']
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(0, len(model))
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    def test_get_scoped_model_with_unmatched_zones_and_exclude(
+        self, mock_zone_list
+    ):
+        cluster = self.fake_cluster.generate_scenario_1()
+        audit_scope = [
+            {
+                'storage': [
+                    {'availability_zones': [{'name': 'internal'}]},
+                    {
+                        'exclude': [
+                            {
+                                'volumes': [
+                                    {
+                                        'uuid': (
+                                            faker_cluster_state.volume_uuid_mapping[
+                                                'volume_0'
+                                            ]
+                                        )
+                                    }
+                                ]
+                            },
+                            {
+                                'storage_pools': [
+                                    {'name': 'host_1@backend_1#pool_1'}
+                                ]
+                            },
+                        ]
+                    },
+                ]
+            }
+        ]
+        mock_zone_list.return_value = [
+            self.create_openstacksdk_storage_service(
+                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
+            )
+            for i in range(2)
+        ]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(0, len(model))
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    def test_get_scoped_model_with_zones_excluding_out_of_scope_volume(
+        self, mock_zone_list
+    ):
+        cluster = self.fake_cluster.generate_scenario_1()
+        volume_uuid = faker_cluster_state.volume_uuid_mapping['volume_0']
+        audit_scope = [
+            {
+                'storage': [
+                    {'availability_zones': [{'name': 'zone_1'}]},
+                    {'exclude': [{'volumes': [{'uuid': volume_uuid}]}]},
+                ]
+            }
+        ]
+        mock_zone_list.return_value = [
+            self.create_openstacksdk_storage_service(
+                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
+            )
+            for i in range(2)
+        ]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(
+            ['host_1@backend_1'], list(model.get_all_storage_nodes().keys())
+        )
+        # Only the four volumes of the pools of host_1@backend_1 are kept,
+        # the volume that is not mapped to any pool is removed as well.
+        volumes = model.get_all_volumes()
+        self.assertEqual(4, len(volumes))
+        for volume in volumes.values():
+            pool = model.get_pool_by_volume(volume)
+            self.assertTrue(pool.name.startswith('host_1@backend_1#'))
+
+    def _remove_node_keeping_pools(self, cluster, hostname):
+        # Simulate a storage node that is missing from the collected model
+        # while its pools and volumes are still there.
+        cluster.remove_node(cluster.get_node_by_name(hostname))
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    def test_get_scoped_model_with_unmatched_zones_and_unmapped_pools(
+        self, mock_zone_list
+    ):
+        cluster = self.fake_cluster.generate_scenario_1()
+        self._remove_node_keeping_pools(cluster, 'host_0@backend_0')
+        audit_scope = [
+            {'storage': [{'availability_zones': [{'name': 'internal'}]}]}
+        ]
+        mock_zone_list.return_value = [
+            self.create_openstacksdk_storage_service(
+                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
+            )
+            for i in range(2)
+        ]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(0, len(model))
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    def test_get_scoped_model_with_zones_and_unmapped_pools(
+        self, mock_zone_list
+    ):
+        cluster = self.fake_cluster.generate_scenario_1()
+        self._remove_node_keeping_pools(cluster, 'host_0@backend_0')
+        audit_scope = [
+            {'storage': [{'availability_zones': [{'name': 'zone_1'}]}]}
+        ]
+        mock_zone_list.return_value = [
+            self.create_openstacksdk_storage_service(
+                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
+            )
+            for i in range(2)
+        ]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        expected_edges = [
+            ('host_1@backend_1#pool_0', 'host_1@backend_1'),
+            ('host_1@backend_1#pool_1', 'host_1@backend_1'),
+        ]
+        self.assertEqual(
+            sorted(expected_edges),
+            sorted(
+                edge for edge in model.edges() if edge[0].startswith('host_')
+            ),
+        )
+        volumes = model.get_all_volumes()
+        self.assertEqual(4, len(volumes))
+        for volume in volumes.values():
+            pool = model.get_pool_by_volume(volume)
+            self.assertTrue(pool.name.startswith('host_1@backend_1#'))
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    def test_get_scoped_model_with_exclude_only(self, mock_zone_list):
+        cluster = self.fake_cluster.generate_scenario_1()
+        volume_uuid = faker_cluster_state.volume_uuid_mapping['volume_0']
+        audit_scope = [
+            {'storage': [{'exclude': [{'volumes': [{'uuid': volume_uuid}]}]}]}
+        ]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(
+            ['host_0@backend_0', 'host_1@backend_1'],
+            sorted(model.get_all_storage_nodes().keys()),
+        )
+        self.assertEqual(8, len(model.get_all_volumes()))
+        self.assertNotIn(volume_uuid, model.get_all_volumes())
+        mock_zone_list.assert_not_called()
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
     def test_collect_zones(self, mock_zone_list):
         allowed_nodes = []
         az_scope = [{'name': 'zone_1'}]
