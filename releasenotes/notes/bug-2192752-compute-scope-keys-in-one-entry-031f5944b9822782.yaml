@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    A compute scope entry now selects hosts from both host aggregates
+    and availability zones, then applies its exclusions. Creating a
+    template with both host aggregate inclusion and exclusion in the
+    same entry now returns HTTP 400.
+    See `bug 2192752 <https://bugs.launchpad.net/watcher/+bug/2192752>`__.

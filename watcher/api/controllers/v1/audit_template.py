@@ -161,7 +161,7 @@ class AuditTemplatePostType(wtypes.Base):
             for rule in audit_template.scope[0]['compute']:
                 if 'host_aggregates' in rule:
                     include_host_aggregates = True
-                elif 'exclude' in rule:
+                if 'exclude' in rule:
                     for resource in rule['exclude']:
                         if 'host_aggregates' in resource:
                             exclude_host_aggregates = True
