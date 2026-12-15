@@ -24,29 +24,20 @@ class StorageScope(base.BaseScope):
         super().__init__(scope, config)
         self.wrapper = cinder_helper.CinderHelper()
 
-    def _collect_vtype(self, volume_types, allowed_nodes):
-        service_list = self.wrapper.get_storage_node_list()
+    def _collect_vtype(self, rule_vol_types, used_vol_types):
+        """Add the volume type names of a volume_types rule
 
-        vt_names = [volume_type['name'] for volume_type in volume_types]
-        include_all_nodes = False
-        if '*' in vt_names:
-            if len(vt_names) == 1:
-                include_all_nodes = True
-            else:
-                raise exception.WildcardCharacterIsUsed(
-                    resource="volume_types"
-                )
-        for service in service_list:
-            if include_all_nodes:
-                allowed_nodes.append(service.host)
-                continue
-            backend = service.host.split('@')[1]
-            v_types = self.wrapper.get_volume_type_by_backendname(backend)
-            for volume_type in v_types:
-                if volume_type in vt_names:
-                    # Note(adisky): It can generate duplicate values
-                    # but it will later converted to set
-                    allowed_nodes.append(service.host)
+        :param rule_vol_types: the volume types listed in the
+            volume_types rule of the audit scope, as dicts with a 'name'
+            key.
+        :param used_vol_types: the set of volume type names collected
+            across the volume_types rules. The names of the rule are added
+            to it. A single '*' in any rule selects all volume types.
+        """
+        vt_names = [volume_type['name'] for volume_type in rule_vol_types]
+        if '*' in vt_names and len(vt_names) > 1:
+            raise exception.WildcardCharacterIsUsed(resource="volume_types")
+        used_vol_types.update(vt_names)
 
     def _collect_zones(self, availability_zones, allowed_nodes):
         service_list = self.wrapper.get_storage_node_list()
@@ -134,12 +125,22 @@ class StorageScope(base.BaseScope):
             if not any(cluster_model.successors(volume.uuid)):
                 cluster_model.remove_volume(volume)
 
+    def remove_other_volume_types(self, vtype_names, cluster_model):
+        """Remove the volumes whose type is not selected by the scope"""
+        for volume in list(cluster_model.get_all_volumes().values()):
+            if volume.get('volume_type', None) not in vtype_names:
+                cluster_model.remove_volume(volume)
+
     def get_scoped_model(self, cluster_model):
         """Leave only nodes, pools and volumes proposed in the audit scope"""
         if not cluster_model:
             return None
 
         allowed_nodes = []
+        # None while no volume_types rule is found. A volume_types rule
+        # keeps every node and pool, as a volume type is not tied to a
+        # single backend, and restricts the volumes to the selected types.
+        vtype_names = None
         volumes_to_exclude = []
         projects_to_exclude = []
         pools_to_exclude = []
@@ -147,9 +148,9 @@ class StorageScope(base.BaseScope):
         model_hosts = list(cluster_model.get_all_storage_nodes().keys())
 
         storage_scope = []
-        # True once a volume_types or availability_zones rule is found. Such
-        # rules restrict the model to the nodes they match, even when they
-        # match no node at all.
+        # True once an availability_zones rule is found. Such rules restrict
+        # the model to the nodes they match, even when they match no node at
+        # all.
         has_node_filter = False
 
         for scope in self.scope:
@@ -164,8 +165,9 @@ class StorageScope(base.BaseScope):
             # One scope entry may contain more than one key. Apply each
             # key instead of stopping at the first match.
             if 'volume_types' in rule:
-                has_node_filter = True
-                self._collect_vtype(rule['volume_types'], allowed_nodes)
+                if vtype_names is None:
+                    vtype_names = set()
+                self._collect_vtype(rule['volume_types'], vtype_names)
             if 'availability_zones' in rule:
                 has_node_filter = True
                 self._collect_zones(rule['availability_zones'], allowed_nodes)
@@ -189,5 +191,10 @@ class StorageScope(base.BaseScope):
             # Pools and volumes that are not mapped to any storage node do not
             # belong to any of the allowed nodes either.
             self.remove_unmapped_resources(cluster_model)
+
+        # An explicit empty list matches no volumes, and '*' keeps the
+        # volumes of every type.
+        if vtype_names is not None and '*' not in vtype_names:
+            self.remove_other_volume_types(vtype_names, cluster_model)
 
         return cluster_model
