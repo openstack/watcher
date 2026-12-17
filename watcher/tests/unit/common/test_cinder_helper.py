@@ -38,7 +38,7 @@ class TestCinderHelper(test_utils.CinderResourcesMixin, base.TestCase):
         super().setUp()
         self.mock_connection = self.useFixture(
             fixtures.MockPatch("watcher.common.clients.get_sdk_connection")
-        ).mock.return_value
+        ).mock.return_value.__enter__.return_value
 
     def test_get_storage_node_list(self):
         node1 = self.create_openstacksdk_storage_service()
@@ -730,7 +730,7 @@ class TestHandleCinderError(test_utils.CinderResourcesMixin, base.TestCase):
         super().setUp()
         self.mock_connection = self.useFixture(
             fixtures.MockPatch("watcher.common.clients.get_sdk_connection")
-        ).mock.return_value
+        ).mock.return_value.__enter__.return_value
 
     def test_not_found_raises_storage_resource_not_found(self):
         cinder_util = cinder_helper.CinderHelper()

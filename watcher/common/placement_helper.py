@@ -75,13 +75,12 @@ class PlacementHelper(BaseConnectionMixin):
                  classes or None if the provider could not be fetched.
         """
         try:
-            invs = self.connection.placement.resource_provider_inventories(
-                rp_uuid
-            )
-            return {
-                inv.resource_class: Inventory.from_openstacksdk(inv)
-                for inv in invs
-            }
+            with self.connection as conn:
+                invs = conn.placement.resource_provider_inventories(rp_uuid)
+                return {
+                    inv.resource_class: Inventory.from_openstacksdk(inv)
+                    for inv in invs
+                }
         except sdk_exc.SDKException as exc:
             LOG.exception(exc)
             return None

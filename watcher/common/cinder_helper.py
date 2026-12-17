@@ -299,12 +299,11 @@ class CinderHelper(base_helper.BaseConnectionMixin):
     @handle_cinder_error("Storage service")
     def get_storage_node_list(self) -> list[StorageService]:
         """Return all cinder-volume storage services."""
-        return [
-            StorageService.from_openstacksdk(s)
-            for s in self.connection.block_storage.services(
-                binary='cinder-volume'
-            )
-        ]
+        with self.connection as conn:
+            return [
+                StorageService.from_openstacksdk(s)
+                for s in conn.block_storage.services(binary='cinder-volume')
+            ]
 
     @handle_cinder_error("Storage service")
     def get_storage_node_by_name(self, name: str) -> StorageService:
@@ -327,10 +326,11 @@ class CinderHelper(base_helper.BaseConnectionMixin):
     @handle_cinder_error("Storage pool")
     def get_storage_pool_list(self) -> list[StoragePool]:
         """Return all cinder backend storage pools."""
-        return [
-            StoragePool.from_openstacksdk(p)
-            for p in self.connection.block_storage.backend_pools()
-        ]
+        with self.connection as conn:
+            return [
+                StoragePool.from_openstacksdk(p)
+                for p in conn.block_storage.backend_pools()
+            ]
 
     @handle_cinder_error("Storage pool")
     def get_storage_pool_by_name(self, name: str) -> StoragePool:
@@ -350,33 +350,37 @@ class CinderHelper(base_helper.BaseConnectionMixin):
     @handle_cinder_error("Volume")
     def get_volume_list(self) -> list[Volume]:
         """Return all volumes across all projects."""
-        return [
-            Volume.from_openstacksdk(v)
-            for v in self.connection.block_storage.volumes(all_projects=True)
-        ]
+        with self.connection as conn:
+            return [
+                Volume.from_openstacksdk(v)
+                for v in conn.block_storage.volumes(all_projects=True)
+            ]
 
     @handle_cinder_error("Volume type")
     def get_volume_type_list(self) -> list[VolumeType]:
         """Return all volume types."""
-        return [
-            VolumeType.from_openstacksdk(vt)
-            for vt in self.connection.block_storage.types()
-        ]
+        with self.connection as conn:
+            return [
+                VolumeType.from_openstacksdk(vt)
+                for vt in conn.block_storage.types()
+            ]
 
     def get_volume_type_name_by_id(self, volume_type_id: str) -> str:
         """Return the volume type name for a given volume type ID."""
         try:
-            return self.connection.block_storage.get_type(volume_type_id).name
+            with self.connection as conn:
+                return conn.block_storage.get_type(volume_type_id).name
         except sdk_exc.NotFoundException:
             raise exception.VolumeTypeNotFound(name=volume_type_id)
 
     @handle_cinder_error("Snapshot")
     def get_volume_snapshots_list(self) -> list[VolumeSnapshot]:
         """Return all volume snapshots across all projects."""
-        return [
-            VolumeSnapshot.from_openstacksdk(s)
-            for s in self.connection.block_storage.snapshots(all_projects=True)
-        ]
+        with self.connection as conn:
+            return [
+                VolumeSnapshot.from_openstacksdk(s)
+                for s in conn.block_storage.snapshots(all_projects=True)
+            ]
 
     def get_volume_type_by_backendname(self, backendname: str) -> list[str]:
         """Return volume type names for a backend.
@@ -407,13 +411,13 @@ class CinderHelper(base_helper.BaseConnectionMixin):
         else:
             volume_id = volume.id
 
-        try:
-            v = self.connection.block_storage.get_volume(volume_id)
-            return Volume.from_openstacksdk(v)
-        except sdk_exc.NotFoundException:
-            v = self.connection.block_storage.find_volume(
-                volume_id, ignore_missing=False
-            )
+        with self.connection as conn:
+            try:
+                v = conn.block_storage.get_volume(volume_id)
+            except sdk_exc.NotFoundException:
+                v = conn.block_storage.find_volume(
+                    volume_id, ignore_missing=False
+                )
             return Volume.from_openstacksdk(v)
 
     def get_deleting_volume(self, volume: str | Volume) -> Volume | bool:
@@ -646,9 +650,13 @@ class CinderHelper(base_helper.BaseConnectionMixin):
             {'volume': volume.id, 'host': volume.host},
         )
 
-        self.connection.block_storage.migrate_volume(
-            volume.id, host=dest_node, force_host_copy=False, lock_volume=True
-        )
+        with self.connection as conn:
+            conn.block_storage.migrate_volume(
+                volume.id,
+                host=dest_node,
+                force_host_copy=False,
+                lock_volume=True,
+            )
 
         return self.check_migrated(volume)
 
@@ -673,8 +681,9 @@ class CinderHelper(base_helper.BaseConnectionMixin):
             {'volume': volume.id, 'host': volume.host},
         )
 
-        self.connection.block_storage.retype_volume(
-            volume.id, new_type=dest_type, migration_policy="on-demand"
-        )
+        with self.connection as conn:
+            conn.block_storage.retype_volume(
+                volume.id, new_type=dest_type, migration_policy="on-demand"
+            )
 
         return self.check_retyped(volume, dest_type)

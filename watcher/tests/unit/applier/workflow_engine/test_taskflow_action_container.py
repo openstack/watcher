@@ -76,7 +76,7 @@ class TestTaskFlowActionContainer(
     def test_execute_with_failed_execute(self):
         mock_connection = self.useFixture(
             fixtures.MockPatch("watcher.common.clients.get_sdk_connection")
-        ).mock.return_value
+        ).mock.return_value.__enter__.return_value
         instance = "31b9dd5c-b1fd-4f61-9b68-a47096326dac"
         mock_connection.compute.get_server.side_effect = [
             self.create_openstacksdk_server(id=instance),
