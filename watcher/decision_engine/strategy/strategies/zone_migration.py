@@ -461,6 +461,8 @@ class ZoneMigration(base.ZoneMigrationBaseStrategy):
             else:
                 self._volume_retype(volume, dst_type)
 
+            action_counter.add_pool(pool)
+
             # if with_attached_volume is True, migrate instances attached
             # to the volumes, only if they are possible migration targets
             if self.with_attached_volume:
@@ -481,8 +483,6 @@ class ZoneMigration(base.ZoneMigrationBaseStrategy):
                             volume.uuid,
                         )
                 self.instances_migration(instances, action_counter)
-
-            action_counter.add_pool(pool)
 
     def instances_migration(self, instances, action_counter):
         for instance in instances:

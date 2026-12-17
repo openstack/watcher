@@ -1301,6 +1301,118 @@ class TestZoneMigration(
         self.assertEqual(3, len(volume_actions))
         self.assertEqual(5, len(instance_actions))
 
+    def test_execute_parallel_total_with_attached_volume(self):
+        """parallel_total is respected when with_attached_volume is True.
+
+        The volume action added to the solution must be counted by the
+        action counter before the attached instance is considered for
+        migration, otherwise the instance can take the last
+        parallel_total slot and the plan ends up with parallel_total
+        plus one actions. See LP#2192756.
+        """
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "dst_node": "hostname_1"}
+        ]
+        self.input_parameters["storage_pools"] = [
+            {
+                "src_pool": "src1@back1#pool1",
+                "dst_pool": "dst1@back1#pool1",
+                "src_type": "type1",
+                "dst_type": "type1",
+            }
+        ]
+        self.input_parameters["with_attached_volume"] = True
+        self.input_parameters["parallel_total"] = 1
+        self.input_parameters["parallel_per_node"] = 4
+        self.input_parameters["parallel_per_pool"] = 4
+
+        self.add_volume_to_model(
+            host="src1@back1#pool1",
+            uuid=volume_uuid_mapping["volume_1"],
+            name="volume_1",
+            status="in-use",
+            attachments=[
+                {
+                    "server_id": "d000ef1f-dc19-4982-9383-087498bfde03",
+                    "attachment_id": "attachment1",
+                }
+            ],
+        )
+
+        solution = self.strategy.execute()
+
+        # only the volume migration fits in the plan; the attached
+        # instance must not use a slot that is already taken
+        self.assertEqual(1, len(solution.actions))
+        action_types = collections.Counter(
+            [action['action_type'] for action in solution.actions]
+        )
+        self.assertEqual(1, action_types.get("volume_migrate", 0))
+        self.assertEqual(0, action_types.get("migrate", 0))
+
+    def test_execute_parallel_total_with_attached_volume_fits_both(self):
+        """Volume and attached instance are paired when total allows it.
+
+        With parallel_total=2 there is room for the volume action and
+        for the migration of its attached instance, but for nothing
+        else. The volume must be planned before the instance it is
+        attached to.
+        """
+        self.input_parameters["compute_nodes"] = [
+            {"src_node": "hostname_0", "dst_node": "hostname_1"}
+        ]
+        self.input_parameters["storage_pools"] = [
+            {
+                "src_pool": "src1@back1#pool1",
+                "dst_pool": "dst1@back1#pool1",
+                "src_type": "type1",
+                "dst_type": "type1",
+            }
+        ]
+        self.input_parameters["with_attached_volume"] = True
+        self.input_parameters["parallel_total"] = 2
+        self.input_parameters["parallel_per_node"] = 4
+        self.input_parameters["parallel_per_pool"] = 4
+
+        self.add_volume_to_model(
+            host="src1@back1#pool1",
+            uuid=volume_uuid_mapping["volume_1"],
+            name="volume_1",
+            status="in-use",
+            attachments=[
+                {
+                    "server_id": "d000ef1f-dc19-4982-9383-087498bfde03",
+                    "attachment_id": "attachment1",
+                }
+            ],
+        )
+        self.add_volume_to_model(
+            host="src1@back1#pool1",
+            uuid=volume_uuid_mapping["volume_2"],
+            name="volume_2",
+        )
+
+        solution = self.strategy.execute()
+
+        # the volume and its attached instance use the two slots
+        self.assertEqual(2, len(solution.actions))
+        action_types = collections.Counter(
+            [action['action_type'] for action in solution.actions]
+        )
+        self.assertEqual(1, action_types.get("volume_migrate", 0))
+        self.assertEqual(1, action_types.get("migrate", 0))
+        # the instance is planned right after its attached volume
+        self.assertEqual("volume_migrate", solution.actions[0]['action_type'])
+        self.assertEqual("migrate", solution.actions[1]['action_type'])
+        self.assertEqual(
+            "volume_1",
+            solution.actions[0]['input_parameters']['resource_name'],
+        )
+        self.assertEqual(
+            "INSTANCE_0",
+            solution.actions[1]['input_parameters']['resource_name'],
+        )
+
     def test_execute_mixed_instances_volumes(self):
         self.add_volume_to_model(
             host="src1@back1#pool1",
