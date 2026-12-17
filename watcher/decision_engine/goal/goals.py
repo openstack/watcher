@@ -13,6 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from debtcollector import removals
+
 from watcher._i18n import _
 from watcher.decision_engine.goal import base
 from watcher.decision_engine.goal.efficacy import specs
@@ -95,6 +97,9 @@ class ServerConsolidation(base.Goal):
         return specs.ServerConsolidation()
 
 
+@removals.removed_class(
+    "ThermalOptimization", version="2027.1", removal_version="2027.2"
+)
 class ThermalOptimization(base.Goal):
     """ThermalOptimization
 
@@ -143,6 +148,9 @@ class WorkloadBalancing(base.Goal):
         return specs.WorkloadBalancing()
 
 
+@removals.removed_class(
+    "AirflowOptimization", version="2027.1", removal_version="2027.2"
+)
 class AirflowOptimization(base.Goal):
     """AirflowOptimization
 
@@ -167,6 +175,9 @@ class AirflowOptimization(base.Goal):
         return specs.Unclassified()
 
 
+@removals.removed_class(
+    "NoisyNeighborOptimization", version="2027.1", removal_version="2027.2"
+)
 class NoisyNeighborOptimization(base.Goal):
     """NoisyNeighborOptimization
 
@@ -193,6 +204,9 @@ class NoisyNeighborOptimization(base.Goal):
         return specs.Unclassified()
 
 
+@removals.removed_class(
+    "SavingEnergy", version="2027.1", removal_version="2027.2"
+)
 class SavingEnergy(base.Goal):
     """SavingEnergy
 

@@ -1,0 +1,10 @@
+---
+deprecations:
+  - |
+    The ``thermal_optimization``, ``airflow_optimization``, ``noisy_neighbor``
+    and ``saving_energy`` goals are deprecated and will be removed in the
+    2027.2 release. Each of these goals is served by a single strategy that
+    is already deprecated: ``outlet_temperature``, ``uniform_airflow``,
+    ``noisy_neighbor`` and ``saving_energy`` respectively. The
+    ``saving_energy`` goal is also affected by the deprecation of the Ironic
+    integration, which its strategy relies on to power nodes on and off.
