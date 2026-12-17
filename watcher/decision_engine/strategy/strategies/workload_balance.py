@@ -161,6 +161,12 @@ class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
                             LOG.debug("Instance not active, skipped: %s",
                                       instance.uuid)
                             continue
+                        if instance.uuid not in workload_cache:
+                            LOG.debug(
+                                "Instance metric is missing, skipped: %s",
+                                instance.uuid,
+                            )
+                            continue
                         current_delta = (
                             delta_workload - workload_cache[instance.uuid])
                         if 0 <= current_delta < min_delta:
