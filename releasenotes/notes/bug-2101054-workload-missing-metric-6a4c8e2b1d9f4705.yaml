@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    The workload balance strategy no longer stops an audit with ``KeyError``
+    when an instance has no metric. That instance is skipped. Instances with
+    a metric are still migration candidates.

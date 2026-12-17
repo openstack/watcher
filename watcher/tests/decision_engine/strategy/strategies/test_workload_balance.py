@@ -100,6 +100,20 @@ class TestWorkloadBalance(TestBaseStrategy):
             n1, avg, w_map)
         self.assertIsNone(instance_to_mig)
 
+    def test_choose_instance_skips_instance_without_metric(self):
+        model = self.fake_c_cluster.generate_scenario_6_with_2_nodes()
+        self.m_c_model.return_value = model
+        n1, n2, avg, w_map = self.strategy.group_hosts_by_cpu_or_ram_util()
+        missing = "73b09e16-35b7-4922-804e-e8f5d9b740fc"
+        del w_map[missing]
+
+        self.assertIn("INSTANCE_1", w_map)
+        instance_to_mig = self.strategy.choose_instance_to_migrate(
+            n1, avg, w_map
+        )
+
+        self.assertIsNone(instance_to_mig)
+
     @mock.patch.object(workload_balance.LOG, 'debug', autospec=True)
     def test_filter_destination_hosts_cpu(self, mock_debug):
         model = self.fake_c_cluster.generate_scenario_6_with_2_nodes()
