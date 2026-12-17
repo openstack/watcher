@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Creating an audit template whose ``scope`` does not match the audit scope
+    schema, for example with an unknown key or a value of the wrong type, now
+    returns HTTP 400 Bad Request with the validation error, instead of HTTP 500
+    Internal Server Error. See `bug 2192168
+    <https://bugs.launchpad.net/watcher/+bug/2192168>`_ for details.

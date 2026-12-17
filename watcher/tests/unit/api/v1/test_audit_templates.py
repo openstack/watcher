@@ -1087,7 +1087,40 @@ class TestPost(FunctionalTestWithSetup):
         response = self.post_json(
             '/audit_templates', audit_template_dict, expect_errors=True
         )
-        self.assertEqual(HTTPStatus.INTERNAL_SERVER_ERROR, response.status_int)
+        self.assertEqual(HTTPStatus.BAD_REQUEST, response.status_int)
+
+    def _post_scope(self, scope):
+        audit_template_dict = post_get_test_audit_template(
+            goal=self.fake_goal1.uuid,
+            strategy=self.fake_strategy1.uuid,
+            scope=scope,
+        )
+        return self.post_json(
+            '/audit_templates', audit_template_dict, expect_errors=True
+        )
+
+    def test_create_audit_template_scope_unknown_exclude_key(self):
+        scope = [{'compute': [{'exclude': [{'flavours': [{'name': 'x'}]}]}]}]
+        response = self._post_scope(scope)
+        self.assertEqual(HTTPStatus.BAD_REQUEST, response.status_int)
+        self.assertEqual('application/json', response.content_type)
+        message = response.json['error_message']['faultstring']
+        self.assertIn('Invalid audit scope', message)
+        self.assertIn("'flavours' was unexpected", message)
+
+    def test_create_audit_template_scope_wrong_type(self):
+        scope = [{'compute': [{'exclude': [{'instances': 'INSTANCE_1'}]}]}]
+        response = self._post_scope(scope)
+        self.assertEqual(HTTPStatus.BAD_REQUEST, response.status_int)
+        message = response.json['error_message']['faultstring']
+        self.assertIn('Invalid audit scope', message)
+
+    def test_create_audit_template_invalid_storage_scope(self):
+        scope = [{'storage': [{'exclude': [{'volumes': [{'id': 'v1'}]}]}]}]
+        response = self._post_scope(scope)
+        self.assertEqual(HTTPStatus.BAD_REQUEST, response.status_int)
+        message = response.json['error_message']['faultstring']
+        self.assertIn('Invalid audit scope', message)
 
     def test_create_audit_template_does_autogenerate_id(self):
         audit_template_dict = post_get_test_audit_template(

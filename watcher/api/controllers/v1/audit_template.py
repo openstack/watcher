@@ -152,9 +152,16 @@ class AuditTemplatePostType(wtypes.Base):
             keys = [list(s)[0] for s in audit_template.scope]
             if keys[0] not in ('compute', 'storage'):
                 audit_template.scope = [dict(compute=audit_template.scope)]
-            common_utils.Draft4Validator(
-                AuditTemplatePostType._build_schema()
-            ).validate(audit_template.scope)
+            try:
+                common_utils.Draft4Validator(
+                    AuditTemplatePostType._build_schema()
+                ).validate(audit_template.scope)
+            except jsonschema.exceptions.ValidationError as e:
+                # Use the short message: the full error also dumps the
+                # schema of every cluster data model collector.
+                raise exception.Invalid(
+                    _('Invalid audit scope: %s') % e.message
+                )
 
             include_host_aggregates = False
             exclude_host_aggregates = False
