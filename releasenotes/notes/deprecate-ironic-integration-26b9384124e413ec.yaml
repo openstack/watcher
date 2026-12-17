@@ -1,0 +1,26 @@
+---
+deprecations:
+  - |
+    The Ironic (baremetal) integration is now deprecated. This includes the
+    ``baremetal`` cluster data model collector, the ``change_node_power_state``
+    action and the Ironic helpers.
+    The integration was previously classified as experimental due to the lack
+    of test coverage and documentation, and it is not known to be widely
+    deployed. The Ironic integration code is planned to be removed in the
+    2027.2 release.
+upgrade:
+  - |
+    The ``python-ironicclient`` dependency is now **optional** and is no
+    longer installed by default. If you use the Ironic integration (the
+    ``baremetal`` collector, the ``saving_energy`` strategy, or the
+    ``change_node_power_state`` action), you **MUST** install the optional
+    extra when upgrading:
+
+    **Example**
+    ::
+
+      pip install python-watcher[ironic]
+
+    If the now-optional client is not installed, the Ironic code paths raise
+    an error guiding you to install it. Behavior for deployments that do not
+    use the Ironic integration is unchanged.

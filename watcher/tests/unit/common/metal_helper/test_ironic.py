@@ -88,6 +88,10 @@ class TestIronicHelper(base.TestCase):
         self._mock_ironic_client = self._mock_osc.ironic.return_value
         self._helper = ironic.IronicHelper(osc=self._mock_osc)
 
+    def test_deprecated(self):
+        with self.assertWarns(DeprecationWarning):
+            ironic.IronicHelper(osc=self._mock_osc)
+
     def test_list_compute_nodes(self):
         mock_machines = [
             mock.Mock(

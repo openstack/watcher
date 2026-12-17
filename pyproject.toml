@@ -33,6 +33,13 @@ dynamic = ["version", "dependencies"]
 "Documentation" = "https://docs.openstack.org/watcher/latest/"
 "Source Code" = "https://opendev.org/openstack/watcher"
 
+[project.optional-dependencies]
+# The Ironic integration is deprecated and will be removed in the 2027.2
+# release. python-ironicclient is only needed by deployments that still
+# rely on it (baremetal collector, saving_energy strategy,
+# change_node_power_state action).
+ironic = ["python-ironicclient>=2.5.0"]
+
 [project.scripts]
 watcher-db-manage = "watcher.cmd.dbmanage:main"
 watcher-decision-engine = "watcher.cmd.decisionengine:main"

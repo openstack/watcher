@@ -168,7 +168,7 @@ The configuration file is organized into the following sections:
 * ``[oslo_messaging_rabbit]`` - Oslo Messaging RabbitMQ driver configuration
 * ``[cinder]`` - Cinder service configuration
 * ``[gnocchi_client]`` - Gnocchi client configuration
-* ``[ironic_client]`` - Ironic client configuration
+* ``[ironic_client]`` - Ironic client configuration (deprecated)
 * ``[keystone]`` - Keystone service configuration
 * ``[nova]`` - Nova service configuration
 * ``[placement]`` - Placement service configuration

@@ -23,7 +23,7 @@ Integration Status Matrix
          - Minimal
          - Unit
        * - :ref:`Ironic <ironic_integration>`
-         - Experimental
+         - Deprecated
          - Minimal
          - Unit
        * - :ref:`Keystone <keystone_integration>`
@@ -59,7 +59,10 @@ Ironic
 The Bare Metal service integration includes a data model collector that
 creates an in-memory representation of Ironic resources and Actions that
 allows the management of the power state of nodes. This integration is
-classified as Experimental and may be removed in future releases.
+deprecated and will be removed in the 2027.2 release. The
+``python-ironicclient`` package is no longer installed by default; to keep
+using this integration, install the ``ironic`` extra:
+``pip install python-watcher[ironic]``.
 
 .. _keystone_integration:
 

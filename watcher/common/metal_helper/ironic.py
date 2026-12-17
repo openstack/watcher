@@ -13,6 +13,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from debtcollector import removals
 from oslo_log import log
 
 from watcher.common import exception
@@ -56,6 +57,16 @@ class IronicNode(base.BaseMetalNode):
         self._ironic_client.node.set_power_state(self.get_id(), "off")
 
 
+@removals.removed_class(
+    "IronicHelper",
+    message=(
+        "The Ironic integration is deprecated. To keep using it, "
+        "install 'python-watcher[ironic]' or add "
+        "'python-ironicclient' to your environment."
+    ),
+    version="2027.1",
+    removal_version="2027.2",
+)
 class IronicHelper(base.BaseMetalHelper):
     @property
     def _client(self):
