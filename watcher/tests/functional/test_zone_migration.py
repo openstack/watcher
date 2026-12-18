@@ -1569,6 +1569,102 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
         self.assertEqual(0, len(actions))
         self.assertEqual('SUCCEEDED', plan['state'])
 
+    def test_storage_scope_combined_zone_and_exclude(self):
+        """A zone and an exclude in one entry match separate entries."""
+        self._load_zoned_storage()
+        combined = [
+            {
+                'availability_zones': [{'name': 'zone-src'}],
+                'exclude': [{'volumes': [{'uuid': self.VOL_FREE_ID}]}],
+            }
+        ]
+        separate = [
+            {'availability_zones': [{'name': 'zone-src'}]},
+            {'exclude': [{'volumes': [{'uuid': self.VOL_FREE_ID}]}]},
+        ]
+
+        combined_actions, combined_plan = self._run_storage_scoped_retype(
+            combined
+        )
+        separate_actions, separate_plan = self._run_storage_scoped_retype(
+            separate
+        )
+
+        kept = ['vol-attached', 'vol-compatible-type']
+        self.assertEqual('RECOMMENDED', combined_plan['state'])
+        self.assertEqual('RECOMMENDED', separate_plan['state'])
+        self._assert_retyped(combined_actions, kept)
+        self._assert_retyped(separate_actions, kept)
+
+    def test_storage_scope_combined_zone_and_volume_type(self):
+        """A zone and a volume type in one entry match separate entries."""
+        self._load_zoned_storage()
+        combined = [
+            {
+                'availability_zones': [{'name': 'zone-src'}],
+                'volume_types': [{'name': 'type1'}],
+            }
+        ]
+        separate = [
+            {'availability_zones': [{'name': 'zone-src'}]},
+            {'volume_types': [{'name': 'type1'}]},
+        ]
+
+        combined_actions, combined_plan = self._run_storage_scoped_retype(
+            combined
+        )
+        separate_actions, separate_plan = self._run_storage_scoped_retype(
+            separate
+        )
+
+        kept = ['vol-attached', 'vol-free', 'vol-compatible-type']
+        self.assertEqual('RECOMMENDED', combined_plan['state'])
+        self.assertEqual('RECOMMENDED', separate_plan['state'])
+        self._assert_retyped(combined_actions, kept)
+        self._assert_retyped(separate_actions, kept)
+
+    def test_storage_scope_combined_volume_type_and_exclude(self):
+        """Excluding the retype candidate in the volume type entry drops it."""
+        actions, plan = self._run_scoped_audit(
+            [
+                {'compute': []},
+                {
+                    'storage': [
+                        {
+                            'volume_types': [{'name': 'type1'}],
+                            'exclude': [
+                                {
+                                    'volumes': [
+                                        {
+                                            'uuid': (
+                                                'cccc0004-0000-0000-0000-'
+                                                '000000000004'
+                                            )
+                                        }
+                                    ]
+                                }
+                            ],
+                        }
+                    ]
+                },
+            ],
+            {
+                'storage_pools': [
+                    {
+                        'src_pool': 'storage-src@backend1#pool1',
+                        'dst_type': 'type1',
+                    },
+                    {
+                        'src_pool': 'storage-dst@backend2#pool1',
+                        'dst_type': 'type1',
+                    },
+                ]
+            },
+        )
+
+        self.assertEqual(0, len(actions))
+        self.assertEqual('SUCCEEDED', plan['state'])
+
     # Scope: host_aggregates include
 
     def test_scope_aggregate_include(self):
