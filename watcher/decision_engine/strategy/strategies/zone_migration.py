@@ -511,6 +511,9 @@ class ZoneMigration(base.ZoneMigrationBaseStrategy):
                 self._live_migration(instance, src_node, dst_node)
             elif self.is_cold(instance):
                 self._cold_migration(instance, src_node, dst_node)
+            else:
+                # An instance that cannot migrate must not consume a slot.
+                continue
 
             action_counter.add_node(src_node)
 

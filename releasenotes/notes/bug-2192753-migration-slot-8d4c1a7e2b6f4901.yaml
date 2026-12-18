@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Zone migration no longer uses a parallel slot for instances that
+    cannot be migrated using live nor cold migration. Those instances
+    are skipped, so a later instance that can migrate still fits in
+    ``parallel_total``.

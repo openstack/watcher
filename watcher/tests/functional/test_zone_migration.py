@@ -794,6 +794,41 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
         ap = self._execute_action_plan(ap['uuid'])
         self.assertEqual('SUCCEEDED', ap['state'])
 
+    def test_error_instance_does_not_consume_migration_slot(self):
+        """An error instance must not use the only parallel slot.
+
+        Bug 2192753: with parallel_total=1, an instance that cannot
+        migrate was counted and the later active instance was omitted.
+        The error instance is placed first, matching the bug reproducer.
+        """
+        scoped = copy.deepcopy(SCOPED_COMPUTE_TOPOLOGY)
+        scoped.instances[1].state = 'error'
+        scoped.instances.reverse()
+        self.load_topology(scoped)
+
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {'src_node': 'compute-src', 'dst_node': 'compute-dst'}
+                ],
+                'parallel_total': 1,
+                'parallel_per_node': 4,
+            }
+        )
+
+        migrate_actions = [a for a in actions if a['action_type'] == 'migrate']
+        self.assertEqual(1, len(migrate_actions))
+        self._assert_action(
+            migrate_actions,
+            'migrate',
+            resource_name='vm-active',
+            migration_type='live',
+            destination_node='compute-dst',
+            source_node='compute-src',
+        )
+        self.assertEqual('RECOMMENDED', ap['state'])
+        self._assert_efficacy_indicators(ap, planned_live=1)
+
     def test_combined_compute_and_storage(self):
         """Both compute and storage migrations in a single audit.
 

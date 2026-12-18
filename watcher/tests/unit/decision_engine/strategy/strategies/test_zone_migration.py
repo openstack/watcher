@@ -19,6 +19,9 @@ from watcher.common import exception
 from watcher.common import utils
 from watcher.decision_engine.model import element
 from watcher.decision_engine.strategy import strategies
+from watcher.decision_engine.strategy.strategies.zone_migration import (
+    ActionCounter,
+)
 from watcher.tests.unit.common import utils as test_utils
 from watcher.tests.unit.decision_engine.model import faker_cluster_state
 from watcher.tests.unit.decision_engine.strategy.strategies.test_base import (
@@ -1166,6 +1169,43 @@ class TestZoneMigration(
             ]
         )
         self.assertEqual(1, migration_types.get("migrate", 0))
+
+    def test_instances_migration_skips_unmigratable_instance(self):
+        self.strategy.input_parameters = {
+            "compute_nodes": [
+                {"src_node": "hostname_0", "dst_node": "hostname_1"}
+            ],
+            "parallel_total": 1,
+            "parallel_per_node": 4,
+            "parallel_per_pool": 4,
+            "storage_pools": [],
+        }
+        error_instance = mock.Mock(
+            uuid="error-uuid",
+            name="vm-error",
+            host="hostname_0",
+            state="error",
+        )
+        active_instance = mock.Mock(
+            uuid="active-uuid",
+            name="vm-active",
+            host="hostname_0",
+            state="active",
+        )
+        counter = ActionCounter(
+            total_limit=1, per_pool_limit=4, per_node_limit=4
+        )
+
+        self.strategy.instances_migration(
+            [error_instance, active_instance], counter
+        )
+
+        self.assertEqual(1, len(self.strategy.solution.actions))
+        action = self.strategy.solution.actions[0]
+        self.assertEqual(
+            "active-uuid", action["input_parameters"]["resource_id"]
+        )
+        self.assertEqual(1, counter.total_count)
 
     def test_execute_mixed_instances_volumes(self):
         self.add_volume_to_model(
