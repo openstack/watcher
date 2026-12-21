@@ -193,13 +193,6 @@ How to use it ?
      the model will become outdated and cause errors eventually.
      See the `Configuration option to enable the storage collector <https://docs.openstack.org/watcher/latest/configuration/watcher.html#collector.collector_plugins>`_ documentation.
 
-Support caveats
----------------
-
-This strategy offers the option to perform both Instance migrations and
-Volume migrations. Currently, Instance migrations are ready for production
-use while Volume migrations remain experimental.
-
 External Links
 --------------
 
