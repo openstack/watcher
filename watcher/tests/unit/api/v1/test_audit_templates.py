@@ -1147,6 +1147,67 @@ class TestPost(FunctionalTestWithSetup):
         message = response.json['error_message']['faultstring']
         self.assertIn('Invalid audit scope', message)
 
+    def test_create_audit_template_with_storage_only_scope(self):
+        volume_uuid = '6d2c1b0a-9f8e-4d7c-8b6a-5f4e3d2c1b0a'
+        scope = [
+            {
+                'storage': [
+                    {
+                        'volume_types': [{'name': 'ssd'}],
+                        'availability_zones': [{'name': 'az1'}],
+                        'exclude': [
+                            {
+                                'storage_pools': [
+                                    {'name': 'host1@backend1#pool1'}
+                                ]
+                            },
+                            {'volumes': [{'uuid': volume_uuid}]},
+                        ],
+                    }
+                ]
+            }
+        ]
+        response = self._post_scope(scope)
+        self.assertEqual(HTTPStatus.CREATED, response.status_int)
+        expected_scope = scope + [{'compute': []}]
+        self.assertEqual(expected_scope, response.json['scope'])
+        template = self.get_json(f'/audit_templates/{response.json["uuid"]}')
+        self.assertEqual(expected_scope, template['scope'])
+
+    def test_create_audit_template_storage_before_compute_aggregates(self):
+        scope = [
+            {'storage': [{'volume_types': [{'name': 'ssd'}]}]},
+            {
+                'compute': [
+                    {'host_aggregates': [{'id': '*'}]},
+                    {'exclude': [{'host_aggregates': [{'id': '*'}]}]},
+                ]
+            },
+        ]
+        response = self._post_scope(scope)
+        self.assertEqual(HTTPStatus.BAD_REQUEST, response.status_int)
+        message = response.json['error_message']['faultstring']
+        self.assertIn(
+            "host_aggregates can't be included and excluded", message
+        )
+
+    def test_create_audit_template_storage_with_empty_compute(self):
+        scope = [
+            {'storage': [{'volume_types': [{'name': 'ssd'}]}]},
+            {'compute': []},
+        ]
+        response = self._post_scope(scope)
+        self.assertEqual(HTTPStatus.CREATED, response.status_int)
+        self.assertEqual(scope, response.json['scope'])
+
+    def test_create_audit_template_storage_and_compute_in_one_section(self):
+        scope = [
+            {'storage': [{'volume_types': [{'name': 'ssd'}]}], 'compute': []}
+        ]
+        response = self._post_scope(scope)
+        self.assertEqual(HTTPStatus.CREATED, response.status_int)
+        self.assertEqual(scope, response.json['scope'])
+
     def test_create_audit_template_does_autogenerate_id(self):
         audit_template_dict = post_get_test_audit_template(
             goal=self.fake_goal1.uuid, strategy=None

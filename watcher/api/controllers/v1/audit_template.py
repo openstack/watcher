@@ -149,9 +149,11 @@ class AuditTemplatePostType(wtypes.Base):
             raise exception.InvalidGoal(goal=audit_template.goal)
 
         if audit_template.scope:
-            keys = [list(s)[0] for s in audit_template.scope]
+            keys = [key for section in audit_template.scope for key in section]
             if keys[0] not in ('compute', 'storage'):
                 audit_template.scope = [dict(compute=audit_template.scope)]
+            elif 'compute' not in keys:
+                audit_template.scope.append({'compute': []})
             try:
                 common_utils.Draft4Validator(
                     AuditTemplatePostType._build_schema()
@@ -165,7 +167,12 @@ class AuditTemplatePostType(wtypes.Base):
 
             include_host_aggregates = False
             exclude_host_aggregates = False
-            for rule in audit_template.scope[0]['compute']:
+            compute_scope = next(
+                scope['compute']
+                for scope in audit_template.scope
+                if 'compute' in scope
+            )
+            for rule in compute_scope:
                 if 'host_aggregates' in rule:
                     include_host_aggregates = True
                 if 'exclude' in rule:

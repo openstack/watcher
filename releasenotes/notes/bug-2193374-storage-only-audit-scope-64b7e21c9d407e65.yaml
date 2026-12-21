@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Allows creating an audit template with a storage-only audit scope instead
+    of returning HTTP 500. For details, see
+    `bug 2193374 <https://bugs.launchpad.net/watcher/+bug/2193374>`_.
