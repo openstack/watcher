@@ -139,23 +139,23 @@ class ZoneMigration(base.ZoneMigrationBaseStrategy):
                 },
                 "parallel_total": {
                     "description": "The number of actions to be run in"
-                    " parallel in total",
+                    " parallel in total. Use -1 for no limit.",
                     "type": "integer",
-                    "minimum": 0,
+                    "minimum": -1,
                     "default": 6,
                 },
                 "parallel_per_node": {
                     "description": "The number of actions to be run in"
-                    " parallel per compute node",
+                    " parallel per compute node. Use -1 for no limit.",
                     "type": "integer",
-                    "minimum": 0,
+                    "minimum": -1,
                     "default": 2,
                 },
                 "parallel_per_pool": {
                     "description": "The number of actions to be run in"
-                    " parallel per storage host",
+                    " parallel per storage host. Use -1 for no limit.",
                     "type": "integer",
-                    "minimum": 0,
+                    "minimum": -1,
                     "default": 2,
                 },
                 "priority": {
@@ -775,6 +775,8 @@ class ActionCounter:
 
         :returns: True if total count reached limit, False otherwise
         """
+        if self.total_limit == -1:
+            return False
         return self.total_count >= self.total_limit
 
     def is_pool_max(self, pool):
@@ -782,6 +784,8 @@ class ActionCounter:
 
         :returns: True if count reached limit, False otherwise
         """
+        if self.per_pool_limit == -1:
+            return False
         if pool not in self.per_pool_count:
             self.per_pool_count[pool] = 0
         LOG.debug(
@@ -797,6 +801,8 @@ class ActionCounter:
 
         :returns: True if count reached limit, False otherwise
         """
+        if self.per_node_limit == -1:
+            return False
         if node not in self.per_node_count:
             self.per_node_count[node] = 0
         return self.per_node_count[node] >= self.per_node_limit

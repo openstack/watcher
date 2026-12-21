@@ -73,14 +73,17 @@ parameter                type     default  required  description
 ``storage_pools``        array    None     Optional  Storage pools to migrate.
 ``parallel_total``       integer  6        Optional  The number of actions to
                                                      be run in parallel in
-                                                     total.
+                                                     total. Set to ``-1``
+                                                     for no limit.
 ``parallel_per_node``    integer  2        Optional  The number of actions to
                                                      be run in parallel per
                                                      compute node in one
-                                                     action plan.
+                                                     action plan. Set to
+                                                     ``-1`` for no limit.
 ``parallel_per_pool``    integer  2        Optional  The number of actions to
                                                      be run in parallel per
-                                                     storage pool.
+                                                     storage pool. Set to
+                                                     ``-1`` for no limit.
 ``priority``             object   None     Optional  List prioritizes instances
                                                      and volumes.
 ``with_attached_volume`` boolean  False    Optional  False: Instances will

@@ -1,0 +1,8 @@
+---
+features:
+  - |
+    The ``zone_migration`` strategy now accepts ``-1`` as a value for the
+    ``parallel_total``, ``parallel_per_node``, and ``parallel_per_pool``
+    parameters, meaning no limit on the number of actions added to the action
+    plan for that scope. This allows operators to drain a full zone in a single
+    audit without parallelism constraints.
