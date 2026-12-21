@@ -398,6 +398,27 @@ class TestStorageScope(test_utils.CinderResourcesMixin, base.TestCase):
             pools_to_exclude,
         )
 
+    def test_exclude_resources_applies_every_key_in_one_entry(self):
+        pools_to_exclude = []
+        projects_to_exclude = []
+        volumes_to_exclude = []
+        resources = [
+            {
+                'volumes': [{'uuid': 'VOLUME_1'}],
+                'storage_pools': [{'name': 'host_0@backend_0#pool_1'}],
+                'projects': [{'uuid': 'PROJECT_1'}],
+            }
+        ]
+        storage.StorageScope([], mock.Mock()).exclude_resources(
+            resources,
+            pools=pools_to_exclude,
+            projects=projects_to_exclude,
+            volumes=volumes_to_exclude,
+        )
+        self.assertEqual(['VOLUME_1'], volumes_to_exclude)
+        self.assertEqual(['PROJECT_1'], projects_to_exclude)
+        self.assertEqual(['host_0@backend_0#pool_1'], pools_to_exclude)
+
     def test_exclude_volumes(self):
         cluster = self.fake_cluster.generate_scenario_1()
         exclude = [

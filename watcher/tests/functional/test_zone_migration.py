@@ -1419,14 +1419,17 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
 
     VOL_FREE_ID = 'cccc0002-0000-0000-0000-000000000002'
     VOL_DST_ID = 'cccc0003-0000-0000-0000-000000000003'
+    OTHER_PROJECT_ID = 'bbbbbbbb-1111-2222-3333-444444444444'
 
-    def _load_zoned_storage(self, drop_src_pool=False):
+    def _load_zoned_storage(self, drop_src_pool=False, volume_projects=None):
         """Load STORAGE_TOPOLOGY with one availability zone per node.
 
         storage-src@backend1 is in zone-src and storage-dst@backend2 in
         zone-dst. With drop_src_pool, the source pool is left out of the
         Cinder pool list while its volumes still report it as their host,
         so the collector keeps them in the model without a pool.
+        volume_projects maps a volume id to the project id to load for
+        that volume.
         """
         storage_topology = copy.deepcopy(STORAGE_TOPOLOGY)
         storage_topology.storage_nodes = [
@@ -1439,6 +1442,10 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
                 for pool in storage_topology.pools
                 if pool.name != 'storage-src@backend1#pool1'
             ]
+        if volume_projects:
+            for volume in storage_topology.volumes:
+                if volume.id in volume_projects:
+                    volume.project_id = volume_projects[volume.id]
         self.load_storage_topology(storage_topology)
 
     def _run_storage_scoped_retype(self, storage_scope):
@@ -1522,6 +1529,36 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
 
         self.assertEqual('RECOMMENDED', plan['state'])
         self._assert_retyped(actions, ['vol-attached', 'vol-compatible-type'])
+
+    def test_storage_scope_exclude_entry_applies_every_key(self):
+        """One exclude entry applies the volume and the project.
+
+        Bug 2192988: volumes and projects in the same exclude entry
+        must both apply. vol-free is in another project, so the project
+        rule does not remove it. The volume rule removes vol-free and
+        the project rule removes the remaining volumes.
+        """
+        self._load_zoned_storage(
+            volume_projects={self.VOL_FREE_ID: self.OTHER_PROJECT_ID}
+        )
+
+        actions, plan = self._run_storage_scoped_retype(
+            [
+                {
+                    'exclude': [
+                        {
+                            'volumes': [{'uuid': self.VOL_FREE_ID}],
+                            'projects': [
+                                {'uuid': topology.DEFAULT_PROJECT_ID}
+                            ],
+                        }
+                    ]
+                }
+            ]
+        )
+
+        self.assertEqual(0, len(actions))
+        self.assertEqual('SUCCEEDED', plan['state'])
 
     def test_storage_scope_unmatched_zone_with_unmapped_volumes(self):
         """Volumes without a pool in the model are outside any zone."""
