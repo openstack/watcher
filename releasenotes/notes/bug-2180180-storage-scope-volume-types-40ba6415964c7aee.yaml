@@ -1,0 +1,18 @@
+---
+fixes:
+  - |
+    Watcher now filters volumes by their own volume type when applying the
+    ``volume_types`` rule of a storage audit scope. Previously, the rule kept
+    the storage nodes whose backend section name matched the
+    ``volume_backend_name`` of a listed type, together with every volume on
+    them, so it could include volumes of other types on the same backend and
+    leave out backends whose section name differs from their
+    ``volume_backend_name``. See `bug 2180180
+    <https://bugs.launchpad.net/watcher/+bug/2180180>`_ for details.
+upgrade:
+  - |
+    The ``volume_types`` rule of a storage audit scope now filters only
+    volumes, so it no longer removes storage nodes or pools from the scoped
+    model, and a type that no volume has leaves no volume in it. Use
+    ``availability_zones`` to restrict the storage nodes and ``exclude``
+    with ``storage_pools`` to omit individual pools.

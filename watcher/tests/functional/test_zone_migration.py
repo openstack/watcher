@@ -1414,7 +1414,7 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
         self._assert_efficacy_indicators(ap, planned_live=1, planned_volume=3)
 
     def test_storage_scope_volume_types(self):
-        """A volume type in the audit scope selects its storage backend."""
+        """A volume type in the audit scope selects the volumes of the type."""
         scope = [
             {'compute': []},
             {'storage': [{'volume_types': [{'name': 'type1'}]}]},
@@ -1435,20 +1435,11 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
 
         actions, plan = self._run_scoped_audit(scope, parameters)
 
-        # NOTE: the volume_types rule keeps every volume on the backends
-        # that provide the selected type, whatever the volume's own type,
-        # so vol-compatible-type is retyped here. This expectation will
-        # need to change when
-        # https://bugs.launchpad.net/watcher/+bug/2180180 is fixed.
-        self.assertEqual('RECOMMENDED', plan['state'])
-        self.assertEqual(1, len(actions))
-        self._assert_action(
-            actions,
-            'volume_migrate',
-            resource_name='vol-compatible-type',
-            migration_type='retype',
-            destination_type='type1',
-        )
+        # Only the type1 volumes are in the scope and they already have the
+        # destination type, so vol-compatible-type and vol-dst, which have
+        # other types, are not retyped.
+        self.assertEqual(0, len(actions))
+        self.assertEqual('SUCCEEDED', plan['state'])
 
     # Scope: storage availability_zones and exclude
 
@@ -1617,53 +1608,98 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
             separate
         )
 
-        kept = ['vol-attached', 'vol-free', 'vol-compatible-type']
+        # vol-compatible-type is in zone-src but not of type1.
+        kept = ['vol-attached', 'vol-free']
         self.assertEqual('RECOMMENDED', combined_plan['state'])
         self.assertEqual('RECOMMENDED', separate_plan['state'])
         self._assert_retyped(combined_actions, kept)
         self._assert_retyped(separate_actions, kept)
 
-    def test_storage_scope_combined_volume_type_and_exclude(self):
-        """Excluding the retype candidate in the volume type entry drops it."""
-        actions, plan = self._run_scoped_audit(
+    def test_storage_scope_combined_other_zone_and_volume_type(self):
+        """A volume type entry with another zone keeps no source volume."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype(
             [
-                {'compute': []},
                 {
-                    'storage': [
-                        {
-                            'volume_types': [{'name': 'type1'}],
-                            'exclude': [
-                                {
-                                    'volumes': [
-                                        {
-                                            'uuid': (
-                                                'cccc0004-0000-0000-0000-'
-                                                '000000000004'
-                                            )
-                                        }
-                                    ]
-                                }
-                            ],
-                        }
-                    ]
-                },
-            ],
-            {
-                'storage_pools': [
-                    {
-                        'src_pool': 'storage-src@backend1#pool1',
-                        'dst_type': 'type1',
-                    },
-                    {
-                        'src_pool': 'storage-dst@backend2#pool1',
-                        'dst_type': 'type1',
-                    },
-                ]
-            },
+                    'availability_zones': [{'name': 'zone-dst'}],
+                    'volume_types': [{'name': 'type1'}],
+                }
+            ]
         )
 
         self.assertEqual(0, len(actions))
         self.assertEqual('SUCCEEDED', plan['state'])
+
+    def test_storage_scope_combined_volume_type_and_exclude(self):
+        """An exclude in the volume type entry drops a volume of the type."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype(
+            [
+                {
+                    'volume_types': [{'name': 'type1'}],
+                    'exclude': [{'volumes': [{'uuid': self.VOL_FREE_ID}]}],
+                }
+            ]
+        )
+
+        self.assertEqual('RECOMMENDED', plan['state'])
+        self._assert_retyped(actions, ['vol-attached'])
+
+    def test_storage_scope_empty_volume_types(self):
+        """An empty volume type list leaves no volume to act on."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype([{'volume_types': []}])
+
+        self.assertEqual(0, len(actions))
+        self.assertEqual('SUCCEEDED', plan['state'])
+
+    def test_storage_scope_volume_types_wildcard_in_other_entry(self):
+        """A wildcard entry keeps the volumes of every type."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype(
+            [
+                {'volume_types': [{'name': 'type1'}]},
+                {'volume_types': [{'name': '*'}]},
+            ]
+        )
+
+        self.assertEqual('RECOMMENDED', plan['state'])
+        self._assert_retyped(
+            actions, ['vol-attached', 'vol-free', 'vol-compatible-type']
+        )
+
+    def test_storage_scope_volume_type_without_backend(self):
+        """A volume type without a backend selects its volumes."""
+        self._load_zoned_storage()
+
+        actions, plan = self._run_storage_scoped_retype(
+            [{'volume_types': [{'name': 'cross-compatible'}]}]
+        )
+
+        self.assertEqual('RECOMMENDED', plan['state'])
+        self._assert_retyped(actions, ['vol-compatible-type'])
+
+    def test_storage_scope_volume_type_other_backend_name(self):
+        """The backend section name does not need to match the type."""
+        storage_topology = copy.deepcopy(STORAGE_TOPOLOGY)
+        for pool in storage_topology.pools:
+            if pool.name == 'storage-src@backend1#pool1':
+                pool.volume_backend_name = 'LVM'
+        for volume_type in storage_topology.volume_types:
+            if volume_type.name == 'type1':
+                volume_type.extra_specs = {'volume_backend_name': 'LVM'}
+        self.load_storage_topology(storage_topology)
+
+        actions, plan = self._run_storage_scoped_retype(
+            [{'volume_types': [{'name': 'type1'}]}]
+        )
+
+        self.assertEqual('RECOMMENDED', plan['state'])
+        self._assert_retyped(actions, ['vol-attached', 'vol-free'])
 
     # Scope: host_aggregates include
 

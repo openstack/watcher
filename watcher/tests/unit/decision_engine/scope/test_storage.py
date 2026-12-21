@@ -18,6 +18,7 @@ from unittest import mock
 
 from watcher.common import cinder_helper
 from watcher.common import exception
+from watcher.decision_engine.model import element
 from watcher.decision_engine.scope import storage
 from watcher.tests.unit import base
 from watcher.tests.unit.common import utils as test_utils
@@ -29,6 +30,14 @@ class TestStorageScope(test_utils.CinderResourcesMixin, base.TestCase):
     def setUp(self):
         super().setUp()
         self.fake_cluster = faker_cluster_state.FakerStorageModelCollector()
+
+    @staticmethod
+    def _pools(model):
+        return [
+            attr
+            for name, attr in model.nodes(data='attr')
+            if isinstance(attr, element.Pool)
+        ]
 
     @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
     def test_get_scoped_model_with_zones_pools_volumes(self, mock_zone_list):
@@ -59,37 +68,26 @@ class TestStorageScope(test_utils.CinderResourcesMixin, base.TestCase):
         assert not mock_zone_list.called
 
     @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
-    @mock.patch.object(
-        cinder_helper.CinderHelper, 'get_volume_type_by_backendname'
-    )
-    def test_get_scoped_model_with_volume_types(
-        self, mock_vt_list, mock_zone_list
-    ):
+    def test_get_scoped_model_with_volume_types(self, mock_zone_list):
         cluster = self.fake_cluster.generate_scenario_1()
         audit_scope = [{'storage': [{'volume_types': [{'name': 'type_1'}]}]}]
-        mock_zone_list.return_value = [
-            self.create_openstacksdk_storage_service(
-                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
-            )
-            for i in range(2)
-        ]
-        mock_vt_list.side_effect = lambda backend: [
-            'type_0' if backend == 'backend_0' else 'type_1'
-        ]
         model = storage.StorageScope(
             audit_scope, mock.Mock()
         ).get_scoped_model(cluster)
+        # The volume type does not select nodes or pools, only volumes.
         self.assertEqual(
-            ['host_1@backend_1'], list(model.get_all_storage_nodes().keys())
+            ['host_0@backend_0', 'host_1@backend_1'],
+            sorted(model.get_all_storage_nodes().keys()),
         )
+        self.assertEqual(4, len(self._pools(model)))
+        self.assertEqual(
+            {'type_1'},
+            {v.volume_type for v in model.get_all_volumes().values()},
+        )
+        self.assertEqual(5, len(model.get_all_volumes()))
+        mock_zone_list.assert_not_called()
 
-    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
-    @mock.patch.object(
-        cinder_helper.CinderHelper, 'get_volume_type_by_backendname'
-    )
-    def test_get_scoped_model_applies_every_key_in_one_entry(
-        self, mock_vt_list, mock_zone_list
-    ):
+    def test_get_scoped_model_applies_every_key_in_one_entry(self):
         cluster = self.fake_cluster.generate_scenario_1()
         excluded = "694f8fb1-df96-46be-b67d-49f2c14a495e"
         audit_scope = [
@@ -102,23 +100,14 @@ class TestStorageScope(test_utils.CinderResourcesMixin, base.TestCase):
                 ]
             }
         ]
-        mock_zone_list.return_value = [
-            self.create_openstacksdk_storage_service(
-                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
-            )
-            for i in range(2)
-        ]
-        mock_vt_list.side_effect = lambda backend: [
-            'type_0' if backend == 'backend_0' else 'type_1'
-        ]
         model = storage.StorageScope(
             audit_scope, mock.Mock()
         ).get_scoped_model(cluster)
 
-        self.assertEqual(
-            ['host_1@backend_1'], list(model.get_all_storage_nodes().keys())
-        )
-        self.assertNotIn(excluded, model.get_all_volumes().keys())
+        volumes = model.get_all_volumes()
+        self.assertNotIn(excluded, volumes.keys())
+        self.assertEqual(4, len(volumes))
+        self.assertEqual({'type_1'}, {v.volume_type for v in volumes.values()})
 
     @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
     def test_get_scoped_model_with_unmatched_zones(self, mock_zone_list):
@@ -137,26 +126,111 @@ class TestStorageScope(test_utils.CinderResourcesMixin, base.TestCase):
         ).get_scoped_model(cluster)
         self.assertEqual(0, len(model))
 
-    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
-    @mock.patch.object(
-        cinder_helper.CinderHelper, 'get_volume_type_by_backendname'
-    )
-    def test_get_scoped_model_with_unmatched_volume_types(
-        self, mock_vt_list, mock_zone_list
-    ):
+    def test_get_scoped_model_with_unmatched_volume_types(self):
         cluster = self.fake_cluster.generate_scenario_1()
         audit_scope = [{'storage': [{'volume_types': [{'name': 'type_x'}]}]}]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(2, len(model.get_all_storage_nodes()))
+        self.assertEqual(4, len(self._pools(model)))
+        self.assertEqual({}, model.get_all_volumes())
+
+    def test_get_scoped_model_with_empty_volume_types(self):
+        """An empty volume_types list matches no volumes."""
+        cluster = self.fake_cluster.generate_scenario_1()
+        audit_scope = [{'storage': [{'volume_types': []}]}]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(2, len(model.get_all_storage_nodes()))
+        self.assertEqual(4, len(self._pools(model)))
+        self.assertEqual({}, model.get_all_volumes())
+
+    def test_get_scoped_model_with_volume_types_wildcard_in_other_entry(self):
+        """A wildcard in one entry keeps every type of the other entries."""
+        for rules in (
+            [
+                {'volume_types': [{'name': '*'}]},
+                {'volume_types': [{'name': 'type_1'}]},
+            ],
+            [
+                {'volume_types': [{'name': 'type_1'}]},
+                {'volume_types': [{'name': '*'}]},
+            ],
+        ):
+            cluster = self.fake_cluster.generate_scenario_1()
+            all_volumes = set(cluster.get_all_volumes())
+            model = storage.StorageScope(
+                [{'storage': rules}], mock.Mock()
+            ).get_scoped_model(cluster)
+            self.assertEqual(all_volumes, set(model.get_all_volumes()))
+
+    def test_get_scoped_model_with_volume_types_wildcard(self):
+        cluster = self.fake_cluster.generate_scenario_1()
+        audit_scope = [{'storage': [{'volume_types': [{'name': '*'}]}]}]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        self.assertEqual(9, len(model.get_all_volumes()))
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_volume_type_list')
+    def test_get_scoped_model_with_volume_types_compares_names(
+        self, mock_vt_list
+    ):
+        """Volume types are compared by the name stored in the model."""
+        cluster = self.fake_cluster.generate_scenario_1()
+        volumes = list(cluster.get_all_volumes().values())
+        # A type ID, or an empty type, is not resolved to a type name.
+        volumes[0].volume_type = 'a8b2c6d4-1111-4222-8333-444455556666'
+        volumes[1].volume_type = ''
+        audit_scope = [
+            {
+                'storage': [
+                    {'volume_types': [{'name': 'type_0'}, {'name': 'type_1'}]}
+                ]
+            }
+        ]
+        model = storage.StorageScope(
+            audit_scope, mock.Mock()
+        ).get_scoped_model(cluster)
+        kept = model.get_all_volumes()
+        self.assertEqual(7, len(kept))
+        self.assertNotIn(volumes[0].uuid, kept)
+        self.assertNotIn(volumes[1].uuid, kept)
+        mock_vt_list.assert_not_called()
+
+    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
+    def test_get_scoped_model_with_volume_types_and_zones(
+        self, mock_zone_list
+    ):
+        """The zone selects the nodes and the type the volumes on them."""
+        cluster = self.fake_cluster.generate_scenario_1()
         mock_zone_list.return_value = [
             self.create_openstacksdk_storage_service(
                 zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
             )
             for i in range(2)
         ]
-        mock_vt_list.return_value = ['type_0']
+        audit_scope = [
+            {
+                'storage': [
+                    {'availability_zones': [{'name': 'zone_0'}]},
+                    {'volume_types': [{'name': 'type_0'}]},
+                ]
+            }
+        ]
         model = storage.StorageScope(
             audit_scope, mock.Mock()
         ).get_scoped_model(cluster)
-        self.assertEqual(0, len(model))
+        self.assertEqual(
+            ['host_0@backend_0'], list(model.get_all_storage_nodes().keys())
+        )
+        self.assertEqual(4, len(model.get_all_volumes()))
+        self.assertEqual(
+            {'type_0'},
+            {v.volume_type for v in model.get_all_volumes().values()},
+        )
 
     @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
     def test_get_scoped_model_with_unmatched_zones_and_exclude(
@@ -350,54 +424,26 @@ class TestStorageScope(test_utils.CinderResourcesMixin, base.TestCase):
             allowed_nodes,
         )
 
-    @mock.patch.object(cinder_helper.CinderHelper, 'get_storage_node_list')
-    @mock.patch.object(
-        cinder_helper.CinderHelper, 'get_volume_type_by_backendname'
-    )
-    def test_collect_vtype(self, mock_vt_list, mock_zone_list):
-        allowed_nodes = []
-        mock_zone_list.return_value = [
-            self.create_openstacksdk_storage_service(
-                zone=f'zone_{i}', host=f'host_{i}@backend_{i}'
-            )
-            for i in range(2)
-        ]
+    def test_collect_vtype(self):
+        scope_handler = storage.StorageScope([], mock.Mock())
 
-        def side_effect(arg):
-            if arg == 'backend_0':
-                return ['type_0']
-            else:
-                return ['type_1']
-
-        mock_vt_list.side_effect = side_effect
-
-        vt_scope = [{'name': 'type_1'}]
-        storage.StorageScope(
-            [{'volume_types': vt_scope}], mock.Mock()
-        )._collect_vtype(vt_scope, allowed_nodes)
-        self.assertEqual(['host_1@backend_1'], sorted(allowed_nodes))
+        vtype_names = set()
+        scope_handler._collect_vtype(
+            [{'name': 'type_1'}, {'name': 'type_2'}], vtype_names
+        )
+        self.assertEqual({'type_1', 'type_2'}, vtype_names)
 
         # storage scope with vt wildcard
-        vt_scope = [{'name': '*'}]
-        del allowed_nodes[:]
-        storage.StorageScope(
-            [{'volume_types': vt_scope}], mock.Mock()
-        )._collect_vtype(vt_scope, allowed_nodes)
-        self.assertEqual(
-            ['host_0@backend_0', 'host_1@backend_1'], sorted(allowed_nodes)
-        )
+        vtype_names = set()
+        scope_handler._collect_vtype([{'name': '*'}], vtype_names)
+        self.assertEqual({'*'}, vtype_names)
 
         # storage scope with vt wildcard and other
-        vt_scope = [{'name': '*'}, {'name': 'type_0'}]
-        del allowed_nodes[:]
-        scope_handler = storage.StorageScope(
-            [{'volume_types': vt_scope}], mock.Mock()
-        )
         self.assertRaises(
             exception.WildcardCharacterIsUsed,
             scope_handler._collect_vtype,
-            vt_scope,
-            allowed_nodes,
+            [{'name': '*'}, {'name': 'type_0'}],
+            set(),
         )
 
     def test_exclude_resources(self):

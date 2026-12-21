@@ -2,11 +2,11 @@
 fixes:
   - |
     Fixed the storage audit scope keeping every storage node, pool and volume
-    when its ``availability_zones`` and ``volume_types`` rules match no
-    storage node, so an audit could propose actions on resources outside the
-    requested scope. When those rules are used, the scoped model now only
-    keeps the matched storage nodes and the pools and volumes mapped to them,
-    which leaves it empty when nothing matches. Pools or volumes listed in
+    when its ``availability_zones`` rules match no storage node, so an audit
+    could propose actions on resources outside the requested scope. When
+    those rules are used, the scoped model now only keeps the matched storage
+    nodes and the pools and volumes mapped to them, which leaves it empty
+    when nothing matches. Pools or volumes listed in
     ``exclude`` that are outside the matched nodes no longer make the audit
     fail. See `bug 2115058 <https://bugs.launchpad.net/watcher/+bug/2115058>`_
     for details.
