@@ -1,0 +1,94 @@
+# Cancelling an action plan must keep actions skipped by the user.
+#
+# Uses the dummy strategy (3 actions: 2 nop + 1 sleep). One action is
+# skipped while the action plan is RECOMMENDED, then the action plan is
+# cancelled. Only the pending actions become CANCELLED.
+
+fixtures:
+  - WatcherGabbiFixture
+
+defaults:
+  request_headers:
+    x-auth-token: fake-token
+    x-user-id: bbbbbbbb-1111-2222-3333-444444444444
+    x-project-id: aaaaaaaa-1111-2222-3333-444444444444
+    x-roles: admin
+    content-type: application/json
+    accept: application/json
+    openstack-api-version: infra-optim 1.5
+
+tests:
+
+  - name: create dummy audit
+    POST: /audits
+    data:
+      audit_type: ONESHOT
+      goal: dummy
+      strategy: dummy
+      parameters:
+        para1: 1.0
+        para2: test-message
+    status: 201
+
+  - name: wait for audit succeeded
+    GET: /audits/$RESPONSE['$.uuid']
+    poll:
+      count: 300
+      delay: 0.1
+    status: 200
+    response_json_paths:
+      $.state: SUCCEEDED
+
+  - name: list action plans for audit
+    GET: /action_plans?audit_uuid=$RESPONSE['$.uuid']
+    status: 200
+    response_json_paths:
+      $.action_plans.`len`: 1
+      $.action_plans[0].state: RECOMMENDED
+
+  - name: list actions for action plan
+    GET: /actions?action_plan_uuid=$RESPONSE['$.action_plans[0].uuid']
+    status: 200
+    response_json_paths:
+      $.actions.`len`: 3
+
+  - name: skip first action
+    PATCH: /actions/$RESPONSE['$.actions[0].uuid']
+    data:
+      - op: replace
+        path: /state
+        value: SKIPPED
+    status: 200
+    response_json_paths:
+      $.state: SKIPPED
+
+  - name: cancel action plan
+    PATCH: /action_plans/$HISTORY['list action plans for audit'].$RESPONSE['$.action_plans[0].uuid']
+    data:
+      - op: replace
+        path: /state
+        value: CANCELLED
+    status: 200
+    response_json_paths:
+      $.state: CANCELLED
+
+  - name: verify action states after cancel
+    GET: /actions/detail?action_plan_uuid=$RESPONSE['$.uuid']
+    status: 200
+    response_json_paths:
+      $.actions.`len`: 3
+      $.actions[0].state: SKIPPED
+      $.actions[0].status_message: $HISTORY['skip first action'].$RESPONSE['$.status_message']
+      $.actions[1].state: CANCELLED
+      $.actions[2].state: CANCELLED
+
+  - name: update status_message on skipped action after cancel
+    PATCH: /actions/$RESPONSE['$.actions[0].uuid']
+    data:
+      - op: replace
+        path: /status_message
+        value: Not needed for this maintenance window.
+    status: 200
+    response_json_paths:
+      $.state: SKIPPED
+      $.status_message: "Action skipped by user. Reason: Not needed for this maintenance window."

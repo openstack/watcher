@@ -658,10 +658,13 @@ class ActionPlansController(rest.RestController):
 
         action_plan_to_update.save()
 
-        # NOTE: if action plan is cancelled from pending or recommended
-        # state update action state here only
+        # Cancel pending actions here for RECOMMENDED or PENDING plans.
+        # The applier handles cancellation of running plans.
         if cancel_action_plan:
-            filters = {'action_plan_uuid': action_plan.uuid}
+            filters = {
+                'action_plan_uuid': action_plan.uuid,
+                'state': objects.action.State.PENDING,
+            }
             actions = objects.Action.list(
                 pecan.request.context, filters=filters, eager=True
             )

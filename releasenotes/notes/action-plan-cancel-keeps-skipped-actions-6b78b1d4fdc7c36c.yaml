@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Cancelling a ``RECOMMENDED`` or ``PENDING`` action plan now cancels
+    only pending actions. Previously skipped actions keep their
+    state and status message.
+    See https://bugs.launchpad.net/watcher/+bug/2193616.

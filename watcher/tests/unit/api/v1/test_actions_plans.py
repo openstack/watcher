@@ -655,6 +655,45 @@ class TestPatch(api_base.FunctionalTest):
         self.assertEqual(HTTPStatus.OK, response.status_code)
         applier_mock.assert_called_once_with(mock.ANY, self.action_plan.uuid)
 
+    def test_replace_state_cancelled_keeps_skipped_actions(self):
+        self.action_plan.state = objects.action_plan.State.PENDING
+        self.action_plan.save()
+        skipped = obj_utils.create_test_action(
+            self.context,
+            id=1,
+            uuid=utils.generate_uuid(),
+            action_plan_id=self.action_plan.id,
+            state=objects.action.State.SKIPPED,
+        )
+        pending = obj_utils.create_test_action(
+            self.context,
+            id=2,
+            uuid=utils.generate_uuid(),
+            action_plan_id=self.action_plan.id,
+            state=objects.action.State.PENDING,
+        )
+
+        response = self.patch_json(
+            f'/action_plans/{self.action_plan.uuid}',
+            [
+                {
+                    'path': '/state',
+                    'value': objects.action_plan.State.CANCELLED,
+                    'op': 'replace',
+                }
+            ],
+        )
+
+        self.assertEqual(HTTPStatus.OK, response.status_code)
+        self.assertEqual(
+            objects.action.State.SKIPPED,
+            objects.Action.get_by_uuid(self.context, skipped.uuid).state,
+        )
+        self.assertEqual(
+            objects.action.State.CANCELLED,
+            objects.Action.get_by_uuid(self.context, pending.uuid).state,
+        )
+
     def test_replace_status_message_denied(self):
         response = self.patch_json(
             f'/action_plans/{self.action_plan.uuid}',
