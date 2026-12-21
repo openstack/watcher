@@ -202,17 +202,19 @@ class ComputeScope(base.BaseScope):
             return cluster_model
 
         for rule in compute_scope:
+            # One scope entry may contain more than one key. Apply each
+            # key instead of stopping at the first match.
             if 'host_aggregates' in rule:
                 self._collect_aggregates(
                     rule['host_aggregates'], allowed_nodes
                 )
                 if not allowed_nodes:
                     found_nothing_flag = True
-            elif 'availability_zones' in rule:
+            if 'availability_zones' in rule:
                 self._collect_zones(rule['availability_zones'], allowed_nodes)
                 if not allowed_nodes:
                     found_nothing_flag = True
-            elif 'exclude' in rule:
+            if 'exclude' in rule:
                 self.exclude_resources(
                     rule['exclude'],
                     instances=instances_to_exclude,

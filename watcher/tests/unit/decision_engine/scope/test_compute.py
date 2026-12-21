@@ -329,6 +329,55 @@ class TestComputeScope(base.TestCase):
         self.assertEqual(0, len(model.edges()))
 
     @mock.patch.object(nova_helper.NovaHelper, 'get_service_list')
+    def test_get_scoped_model_applies_every_key_in_one_entry(
+        self, mock_zone_list
+    ):
+        """Keys in one scope entry give the same model as separate entries"""
+        mock_zone_list.return_value = [
+            mock.Mock(zone=f'AZ{i}', host=f'hostname_{i}') for i in range(5)
+        ]
+        cluster = self.fake_cluster.generate_scenario_1()
+        # An instance that is not hosted on the excluded node.
+        instance_uuid = next(
+            i.uuid
+            for i in cluster.get_all_instances().values()
+            if cluster.get_node_by_instance_uuid(i.uuid).hostname
+            != 'hostname_0'
+        )
+        zones = {'availability_zones': [{'name': '*'}]}
+        exclude = {
+            'exclude': [
+                {'compute_nodes': [{'name': 'hostname_0'}]},
+                {'instances': [{'uuid': instance_uuid}]},
+            ]
+        }
+        models = []
+        for rules in ([zones, exclude], [dict(zones, **exclude)]):
+            models.append(
+                compute.ComputeScope(
+                    [{'compute': rules}], mock.Mock()
+                ).get_scoped_model(self.fake_cluster.generate_scenario_1())
+            )
+        separate, one_entry = models
+
+        def nodes(model):
+            return sorted(
+                n.hostname for n in model.get_all_compute_nodes().values()
+            )
+
+        def excluded(model):
+            return sorted(
+                i.uuid
+                for i in model.get_all_instances().values()
+                if i.watcher_exclude
+            )
+
+        self.assertNotIn('hostname_0', nodes(separate))
+        self.assertEqual([instance_uuid], excluded(separate))
+        self.assertEqual(nodes(separate), nodes(one_entry))
+        self.assertEqual(excluded(separate), excluded(one_entry))
+
+    @mock.patch.object(nova_helper.NovaHelper, 'get_service_list')
     def test_get_scoped_model_with_multi_scopes(self, mock_zone_list):
         cluster = self.fake_cluster.generate_scenario_1()
         # includes compute and storage scope

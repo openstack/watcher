@@ -1042,6 +1042,31 @@ class TestPost(FunctionalTestWithSetup):
         ).replace(tzinfo=None)
         self.assertEqual(test_time, return_created_at)
 
+    def test_create_audit_template_validation_with_aggregates_one_entry(self):
+        scope = [
+            {
+                'compute': [
+                    {
+                        'host_aggregates': [{'id': '*'}],
+                        'exclude': [{'host_aggregates': [{'id': '*'}]}],
+                    }
+                ]
+            }
+        ]
+        audit_template_dict = post_get_test_audit_template(
+            goal=self.fake_goal1.uuid,
+            strategy=self.fake_strategy1.uuid,
+            scope=scope,
+        )
+        response = self.post_json(
+            '/audit_templates', audit_template_dict, expect_errors=True
+        )
+        self.assertEqual(HTTPStatus.BAD_REQUEST, response.status_int)
+        self.assertIn(
+            "be included and excluded together",
+            response.json['error_message']['faultstring'],
+        )
+
     def test_create_audit_template_validation_with_aggregates(self):
         scope = [
             {

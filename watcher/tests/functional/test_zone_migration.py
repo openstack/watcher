@@ -1823,6 +1823,82 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
         self.assertEqual(0, len(actions))
         self.assertEqual('SUCCEEDED', ap['state'])
 
+    def test_scope_aggregate_and_exclude_src_node_in_one_entry(self):
+        """An exclude next to a host aggregate in one entry is applied."""
+        self.load_topology(SCOPED_COMPUTE_TOPOLOGY)
+
+        scope = [
+            {
+                'compute': [
+                    {
+                        'host_aggregates': [{'name': 'all-hosts'}],
+                        'exclude': [
+                            {'compute_nodes': [{'name': 'compute-src'}]}
+                        ],
+                    }
+                ]
+            }
+        ]
+
+        actions, ap = self._run_scoped_audit(
+            scope=scope,
+            parameters={
+                'compute_nodes': [
+                    {'src_node': 'compute-src', 'dst_node': 'compute-dst'}
+                ],
+                'parallel_total': 6,
+                'parallel_per_pool': 2,
+                'parallel_per_node': 2,
+            },
+        )
+
+        self.assertEqual(0, len(actions))
+        self.assertEqual('SUCCEEDED', ap['state'])
+
+    def test_scope_aggregate_zone_and_exclude_in_one_entry(self):
+        """Every key of one entry is applied.
+
+        The host aggregate matches no host and the availability zone
+        matches both. The hosts of the zone are kept and the excluded
+        instance is not migrated.
+        """
+        self.load_topology(SCOPED_COMPUTE_TOPOLOGY)
+
+        active_uuid = SCOPED_COMPUTE_TOPOLOGY.instances[0].uuid
+        scope = [
+            {
+                'compute': [
+                    {
+                        'host_aggregates': [{'name': 'missing'}],
+                        'availability_zones': [{'name': 'nova'}],
+                        'exclude': [{'instances': [{'uuid': active_uuid}]}],
+                    }
+                ]
+            }
+        ]
+
+        actions, ap = self._run_scoped_audit(
+            scope=scope,
+            parameters={
+                'compute_nodes': [
+                    {'src_node': 'compute-src', 'dst_node': 'compute-dst'}
+                ],
+                'parallel_total': 6,
+                'parallel_per_pool': 2,
+                'parallel_per_node': 2,
+            },
+        )
+
+        self.assertEqual(1, len(actions))
+        self._assert_action(
+            actions,
+            'migrate',
+            resource_name='vm-stopped',
+            migration_type='cold',
+            destination_node='compute-dst',
+        )
+        self.assertEqual('RECOMMENDED', ap['state'])
+
     # Scope: exclude destination compute node
 
     def test_scope_exclude_dst_node(self):
