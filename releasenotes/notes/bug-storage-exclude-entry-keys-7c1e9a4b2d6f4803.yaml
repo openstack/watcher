@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    One storage scope ``exclude`` entry can contain ``storage_pools``,
+    ``volumes``, and ``projects`` together. Watcher now applies every key
+    in that entry. Previously only the first key was applied.

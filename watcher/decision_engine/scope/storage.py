@@ -60,6 +60,8 @@ class StorageScope(base.BaseScope):
         projects_to_exclude = kwargs.get('projects')
 
         for resource in resources:
+            # One exclude entry may contain more than one key. Apply each
+            # key instead of stopping at the first match.
             if 'storage_pools' in resource:
                 pools_to_exclude.extend(
                     [
@@ -68,12 +70,12 @@ class StorageScope(base.BaseScope):
                     ]
                 )
 
-            elif 'volumes' in resource:
+            if 'volumes' in resource:
                 volumes_to_exclude.extend(
                     [volume['uuid'] for volume in resource['volumes']]
                 )
 
-            elif 'projects' in resource:
+            if 'projects' in resource:
                 projects_to_exclude.extend(
                     [project['uuid'] for project in resource['projects']]
                 )
