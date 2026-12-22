@@ -290,6 +290,33 @@ class TestListStrategy(api_base.FunctionalTest):
         )
         self.assertEqual(HTTPStatus.BAD_REQUEST, response.status_int)
 
+    def test_collection_links_keep_filters(self):
+        goal1 = obj_utils.create_test_goal(
+            self.context, id=2, uuid=utils.generate_uuid(), name='My Goal 1'
+        )
+        goal2 = obj_utils.create_test_goal(
+            self.context, id=3, uuid=utils.generate_uuid(), name='My Goal+2'
+        )
+        expected = []
+        for id_ in range(1, 5):
+            goal = goal2 if id_ % 2 else goal1
+            strategy = obj_utils.create_test_strategy(
+                self.context,
+                id=id_,
+                uuid=utils.generate_uuid(),
+                name=f'Strategy {id_}',
+                goal_id=goal.id,
+            )
+            if goal is goal2:
+                expected.append(strategy.uuid)
+
+        # A space and a literal plus must survive the next link.
+        for path in ('/v1/strategies', '/v1/strategies/detail'):
+            strategies = self.get_all_pages(
+                f'{path}?goal=My%20Goal%2B2&limit=1', 'strategies'
+            )
+            self.assertEqual(expected, [s['uuid'] for s in strategies])
+
 
 class TestStrategyPolicyEnforcement(api_base.FunctionalTest):
     def setUp(self):

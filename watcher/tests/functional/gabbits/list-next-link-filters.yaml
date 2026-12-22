@@ -1,0 +1,69 @@
+# The "next" link of a filtered list keeps the filters, so following
+# it only returns items that match them.
+
+fixtures:
+  - WatcherApiGabbiFixture
+
+defaults:
+  request_headers:
+    x-auth-token: fake-token
+    x-user-id: bbbbbbbb-1111-2222-3333-444444444444
+    x-project-id: aaaaaaaa-1111-2222-3333-444444444444
+    x-roles: admin
+    content-type: application/json
+    accept: application/json
+
+tests:
+
+  - name: first strategy of the server_consolidation goal
+    GET: /strategies?goal=server_consolidation&limit=1&sort_key=name&sort_dir=asc
+    status: 200
+    response_json_paths:
+      $.strategies.`len`: 1
+      $.strategies[0].name: basic
+      $.next: /goal=server_consolidation/
+
+  - name: next strategy of the server_consolidation goal
+    GET: $RESPONSE['$.next']
+    status: 200
+    response_json_paths:
+      $.strategies.`len`: 1
+      $.strategies[0].name: node_resource_consolidation
+      $.strategies[0].goal_name: server_consolidation
+
+  - name: create a dummy audit template
+    POST: /audit_templates
+    data:
+      name: next-link-dummy-1
+      goal: dummy
+    status: 201
+
+  - name: create a server_consolidation audit template
+    POST: /audit_templates
+    data:
+      name: next-link-server-consolidation
+      goal: server_consolidation
+    status: 201
+
+  - name: create another dummy audit template
+    POST: /audit_templates
+    data:
+      name: next-link-dummy-2
+      goal: dummy
+    status: 201
+
+  - name: first dummy audit template in detail
+    GET: /audit_templates/detail?goal=dummy&limit=1
+    status: 200
+    response_json_paths:
+      $.audit_templates.`len`: 1
+      $.audit_templates[0].name: next-link-dummy-1
+      $.next: /audit_templates/detail\?.*goal=dummy/
+
+  - name: next dummy audit template in detail
+    GET: $RESPONSE['$.next']
+    status: 200
+    response_json_paths:
+      $.audit_templates.`len`: 1
+      $.audit_templates[0].name: next-link-dummy-2
+      $.audit_templates[0].goal_name: dummy

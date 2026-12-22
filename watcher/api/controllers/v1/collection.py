@@ -14,6 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from urllib import parse
+
 import pecan
 
 from wsme import types as wtypes
@@ -40,9 +42,12 @@ class Collection(base.APIBase):
             return wtypes.Unset
 
         resource_url = url or self._type
-        q_args = ''.join([f'{key}={kwargs[key]}&' for key in kwargs])
-        marker = getattr(self.collection[-1], marker_field)
-        next_args = f'?{q_args}limit={limit:d}&marker={marker}'
+        # Keep the filters of this request in the next link.
+        query = pecan.request.GET.copy()
+        query.update(kwargs)
+        query['limit'] = limit
+        query['marker'] = getattr(self.collection[-1], marker_field)
+        next_args = '?' + parse.urlencode(query)
 
         return link.Link.make_link(
             'next', pecan.request.host_url, resource_url, next_args

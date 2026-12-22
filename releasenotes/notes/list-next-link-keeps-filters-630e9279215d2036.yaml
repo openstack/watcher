@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    The ``next`` links for audits, audit templates, action plans,
+    actions and strategies now preserve the original filters.
+    See `bug 2193709 <https://bugs.launchpad.net/watcher/+bug/2193709>`_.
