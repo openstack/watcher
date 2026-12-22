@@ -64,6 +64,17 @@ class TestClusterDataModelCollector(test_base.TestCase):
             collector.get_latest_cluster_data_model(),
         )
 
+    @mock.patch.object(model_root.ModelRoot, 'to_xml')
+    def test_latest_model_is_not_dumped(self, m_to_xml):
+        # The strategy logs the model it works on, so the collector does
+        # not dump it again when handing out a copy.
+        collector = DummyClusterDataModelCollector(config=mock.Mock())
+        collector.synchronize()
+
+        collector.get_latest_cluster_data_model()
+
+        m_to_xml.assert_not_called()
+
 
 class TestSyncLockNotificationRace(test_base.TestCase):
     """Regression test for notification updates lost during synchronization.

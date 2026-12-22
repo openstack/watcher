@@ -659,5 +659,3 @@ class WorkloadStabilization(base.WorkloadStabilizationBaseStrategy):
             standard_deviation_after_audit=self.sd_after_audit,
             instances_count=len(self.compute_model.get_all_instances()),
         )
-
-        LOG.debug(self.compute_model.to_string())

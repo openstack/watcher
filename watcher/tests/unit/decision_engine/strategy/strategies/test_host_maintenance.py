@@ -20,6 +20,7 @@ from unittest import mock
 
 from watcher.common import exception
 from watcher.decision_engine.model import element
+from watcher.decision_engine.model import model_root
 from watcher.decision_engine.strategy import strategies
 from watcher.tests.unit.decision_engine.strategy.strategies.test_base import (
     TestBaseStrategy,
@@ -861,3 +862,14 @@ class TestHostMaintenance(TestBaseStrategy):
 
         for action in expected_actions:
             self.assertIn(action, self.strategy.solution.actions)
+
+    @mock.patch.object(model_root.ModelRoot, 'to_string')
+    def test_execute_logs_model_once(self, m_to_string):
+        m_to_string.return_value = '<ModelRoot/>'
+        model = self.fake_c_cluster.generate_scenario_1()
+        self.m_c_model.return_value = model
+        self.strategy.input_parameters = {'maintenance_node': 'hostname_0'}
+
+        self.strategy.execute()
+
+        self.assertEqual(1, m_to_string.call_count)
