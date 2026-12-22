@@ -1,0 +1,11 @@
+---
+fixes:
+  - |
+    The zone migration strategy no longer exceeds the ``parallel_total``
+    limit when ``with_attached_volume`` is True. Previously, the migration
+    action of a volume was not counted by the parallelism counter until
+    after the attached instances were processed, which allowed an attached
+    instance to use the last ``parallel_total`` slot on top of the volume
+    action already added to the plan.
+
+    See: https://bugs.launchpad.net/watcher/+bug/2192756 for more details.

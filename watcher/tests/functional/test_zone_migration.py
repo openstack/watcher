@@ -1003,6 +1003,55 @@ class TestZoneMigration(base.WatcherFunctionalTestCase):
         # 3 volumes eligible but only 1 planned due to parallel_total=1
         self._assert_efficacy_indicators(ap, planned_volume=1, volume=3)
 
+    def test_parallel_total_with_attached_volume(self):
+        """parallel_total caps the plan even with with_attached_volume.
+
+        With parallel_total=1 and with_attached_volume=True, the volume
+        action created for vol-attached must consume the only available
+        slot. The attached instance (and every other target) must not
+        be added on top of it. See LP#2192756.
+        """
+        actions, ap = self._run_audit(
+            {
+                'compute_nodes': [
+                    {'src_node': 'compute-src', 'dst_node': 'compute-dst'}
+                ],
+                'storage_pools': [
+                    {
+                        'src_pool': 'storage-src@backend1#pool1',
+                        'dst_pool': 'storage-dst@backend2#pool1',
+                    }
+                ],
+                'with_attached_volume': True,
+                'parallel_total': 1,
+                'parallel_per_pool': 4,
+                'parallel_per_node': 4,
+            }
+        )
+
+        self.assertLessEqual(len(actions), 1)
+        self.assertEqual(1, len(actions))
+        self._assert_action(
+            actions,
+            'volume_migrate',
+            resource_name='vol-attached',
+            migration_type='migrate',
+            destination_node='storage-dst@backend2#pool1',
+        )
+
+        self.assertEqual('RECOMMENDED', ap['state'])
+        # All targets are still counted as eligible, but only the
+        # volume action fits in the plan
+        self._assert_efficacy_indicators(
+            ap,
+            planned_live=0,
+            live=2,
+            planned_cold=0,
+            cold=1,
+            planned_volume=1,
+            volume=3,
+        )
+
     def test_storage_model_built(self):
         """Verify the storage data model is built from Cinder emulator data.
 
