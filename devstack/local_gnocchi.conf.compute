@@ -37,10 +37,12 @@ NOVA_INSTANCES_PATH=/opt/stack/data/instances
 
 # Enable the Ceilometer plugin for the compute agent
 enable_plugin ceilometer https://opendev.org/openstack/ceilometer
-disable_service ceilometer-acentral,ceilometer-collector,ceilometer-api
+disable_service ceilometer-acentral,ceilometer-anotification
 
 LOGFILE=$DEST/logs/stack.sh.log
 LOGDAYS=2
+
+CEILOMETER_BACKENDS="none"
 
 [[post-config|$NOVA_CONF]]
 [DEFAULT]
