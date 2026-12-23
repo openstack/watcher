@@ -1,0 +1,8 @@
+---
+upgrade:
+  - |
+    Watcher API error responses are always JSON. A request that asked
+    for ``application/xml`` previously received an XML error body, and
+    public routes treated a ``.xml`` suffix as the same unauthenticated
+    path. For more details, see
+    `Bug #2169843 <https://bugs.launchpad.net/watcher/+bug/2169843>`_.

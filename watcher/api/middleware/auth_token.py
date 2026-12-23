@@ -34,7 +34,7 @@ class AuthTokenMiddleware(auth_token.AuthProtocol):
     """
 
     def __init__(self, app, conf, public_api_routes=()):
-        route_pattern_tpl = r'%s(\.json|\.xml)?$'
+        route_pattern_tpl = r'%s(\.json)?$'
 
         try:
             self.public_api_routes = [
