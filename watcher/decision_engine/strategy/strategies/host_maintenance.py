@@ -346,4 +346,3 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
         This can be used to compute the global efficacy
         """
         LOG.debug(self.solution.actions)
-        LOG.debug(self.compute_model.to_string())

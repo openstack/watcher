@@ -256,5 +256,3 @@ class SavingEnergy(base.SavingEnergyBaseStrategy):
         This can be used to compute the global efficacy
         """
         self.solution.model = self.compute_model
-
-        LOG.debug(self.compute_model.to_string())

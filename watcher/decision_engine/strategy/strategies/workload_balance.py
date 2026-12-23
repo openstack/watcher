@@ -457,5 +457,3 @@ class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
             instance_migrations_count=self.instance_migrations_count,
             instances_count=len(self.compute_model.get_all_instances()),
         )
-
-        LOG.debug(self.compute_model.to_string())

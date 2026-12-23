@@ -184,7 +184,6 @@ class BaseClusterDataModelCollector(
         LOG.debug("Creating copy")
         with self.lock:
             model = self.cluster_data_model
-            LOG.debug(model.to_xml())
             return copy.deepcopy(model)
 
     def synchronize(self):

@@ -326,5 +326,3 @@ class NoisyNeighbor(base.NoisyNeighborBaseStrategy):
 
     def post_execute(self):
         self.solution.model = self.compute_model
-
-        LOG.debug(self.compute_model.to_string())

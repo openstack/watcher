@@ -221,6 +221,23 @@ class TestHostMaintenance(base.WatcherFunctionalTestCase):
             state='disabled',
         )
 
+    def test_audit_logs_model_once(self):
+        """The audit logs the scoped compute model once, before execution."""
+        self.load_topology(THREE_NODE_TOPOLOGY)
+        with self.assertLogs('watcher.decision_engine', level='DEBUG') as logs:
+            self._create_audit_and_get_actions(
+                {'maintenance_node': 'compute-1'}
+            )
+
+        sources = [
+            record.name
+            for record in logs.records
+            if record.getMessage().startswith('<ModelRoot')
+        ]
+        self.assertEqual(
+            ['watcher.decision_engine.strategy.strategies.base'], sources
+        )
+
     def test_backup_insufficient_capacity(self):
         """Migrations should have no destination when backup is too small.
 
