@@ -60,6 +60,7 @@ Request
    - marker: marker
    - sort_dir: sort_dir
    - sort_key: sort_key
+   - x-show-deleted: x-show-deleted
 
 Response
 --------
@@ -100,6 +101,7 @@ Request
    - marker: marker
    - sort_dir: sort_dir
    - sort_key: sort_key
+   - x-show-deleted: x-show-deleted
 
 Response
 --------
@@ -138,6 +140,7 @@ Request
 .. rest_parameters:: parameters.yaml
 
    - action_ident: action_ident
+   - x-show-deleted: x-show-deleted
 
 Response
 --------

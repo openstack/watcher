@@ -66,6 +66,7 @@ Response
     - node_vcpu_ratio: node_vcpu_ratio
     - node_disk_ratio: node_disk_ratio
     - node_uuid: node_uuid
+    - x-show-deleted: x-show-deleted
 
 **Example JSON representation of a Data Model:**
 
