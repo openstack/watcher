@@ -62,6 +62,18 @@ class TestComputeScope(base.TestCase):
         compute.ComputeScope([], mock.Mock()).get_scoped_model(model)
         assert not mock_zone_list.called
 
+    def test_storage_only_scope_does_not_filter_compute_model(self):
+        model = self.fake_cluster.generate_scenario_1()
+        nodes = set(model.get_all_compute_nodes())
+        scope = [{'storage': [{'volume_types': [{'name': 'ssd'}]}]}]
+
+        result = compute.ComputeScope(scope, mock.Mock()).get_scoped_model(
+            model
+        )
+
+        self.assertIs(model, result)
+        self.assertEqual(nodes, set(result.get_all_compute_nodes()))
+
     def test_remove_instance(self):
         model = self.fake_cluster.generate_scenario_1()
         compute.ComputeScope([], mock.Mock()).remove_instance(

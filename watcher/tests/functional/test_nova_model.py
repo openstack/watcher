@@ -659,6 +659,20 @@ class TestNovaModelScoped(base.WatcherFunctionalTestCase):
         self._wait_for_audit_state(audit_uuid, 'SUCCEEDED')
         return audit_uuid
 
+    def test_storage_only_scope_preserves_compute_model(self):
+        scope = [{'storage': [{'volume_types': [{'name': 'type_0'}]}]}]
+        audit_uuid = self._create_audit_with_scope(scope)
+
+        response = self.admin_api.get('/audits/%s' % audit_uuid)
+        self.assertEqual(200, response.status_code)
+        self.assertEqual(scope + [{'compute': []}], response.json()['scope'])
+
+        model = self.get_data_model(audit_uuid=audit_uuid)
+        hostnames = {entry['node_hostname'] for entry in model}
+        self.assertEqual(
+            {'compute-1', 'compute-2', 'compute-3', 'compute-empty'}, hostnames
+        )
+
     # Scope: include by aggregate
 
     def test_scope_include_aggregate(self):
