@@ -325,7 +325,10 @@ class BaseStrategy(loadable.Loadable, metaclass=abc.ABCMeta):
             if self._compute_model:
                 self._compute_model.invalidate_resource_cache()
 
-        if not self._compute_model:
+        # NOTE: a stale ModelRoot is falsy (see ModelRoot.__bool__), so
+        # truthiness must not be used to detect an undefined model: a stale
+        # model has to reach the ClusterStateStale check below.
+        if self._compute_model is None:
             raise exception.ClusterStateNotDefined()
 
         if self._compute_model.stale:
@@ -351,7 +354,10 @@ class BaseStrategy(loadable.Loadable, metaclass=abc.ABCMeta):
                 collector.get_latest_cluster_data_model()
             )
 
-        if not self._storage_model:
+        # NOTE: a stale model is falsy (see ModelRoot.__bool__), so
+        # truthiness must not be used to detect an undefined model: a stale
+        # model has to reach the ClusterStateStale check below.
+        if self._storage_model is None:
             raise exception.ClusterStateNotDefined()
 
         if self._storage_model.stale:
@@ -377,7 +383,10 @@ class BaseStrategy(loadable.Loadable, metaclass=abc.ABCMeta):
                 collector.get_latest_cluster_data_model()
             )
 
-        if not self._baremetal_model:
+        # NOTE: a stale model is falsy (see ModelRoot.__bool__), so
+        # truthiness must not be used to detect an undefined model: a stale
+        # model has to reach the ClusterStateStale check below.
+        if self._baremetal_model is None:
             raise exception.ClusterStateNotDefined()
 
         if self._baremetal_model.stale:
