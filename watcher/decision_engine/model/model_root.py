@@ -163,6 +163,23 @@ class ModelRoot(nx.DiGraph, base.Model):
             raise exception.ComputeNodeNotFound(name=node.uuid)
 
     @instance_lock
+    def update_node_status(self, node, status):
+        """Update the status of a compute node in the model
+
+        :param node: the compute node to update
+        :param status: the new status, either ``enabled`` or ``disabled``
+        """
+        self.assert_node(node)
+        if status not in (
+            element.ServiceState.ENABLED.value,
+            element.ServiceState.DISABLED.value,
+        ):
+            raise exception.IllegalArgumentException(
+                message=_("'status' argument is not valid: %s") % status
+            )
+        self.get_node_by_uuid(node.uuid).status = status
+
+    @instance_lock
     def add_instance(self, instance):
         self.assert_instance(instance)
         try:

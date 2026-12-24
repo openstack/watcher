@@ -43,16 +43,22 @@ Actions
 
 Default Watcher's actions:
 
-    .. list-table::
-       :widths: 30 30
-       :header-rows: 1
+.. list-table::
+   :widths: 30 30
+   :header-rows: 1
 
-       * - action
-         - description
-       * - ``migrate``
-         - .. watcher-term:: watcher.applier.actions.migration.Migrate
-       * - ``volume_migrate``
-         - .. watcher-term:: watcher.applier.actions.volume_migration.VolumeMigrate
+   * - action
+     - description
+   * - ``migrate``
+     - .. watcher-term:: watcher.applier.actions.migration.Migrate
+   * - ``volume_migrate``
+     - .. watcher-term:: watcher.applier.actions.volume_migration.VolumeMigrate
+   * - ``change_nova_service_state``
+     - .. watcher-term:: watcher.applier.actions.change_nova_service_state.ChangeNovaServiceState
+
+The ``change_nova_service_state`` action is only generated for
+``compute_nodes`` entries that set ``disable_source_services`` to ``True``,
+and it is scheduled before the instance migrations of that source node.
 
 Planner
 *******
@@ -66,33 +72,54 @@ Configuration
 
 Strategy parameters are:
 
-======================== ======== ======== ========= ==========================
-parameter                type     default  required  description
-======================== ======== ======== ========= ==========================
-``compute_nodes``        array    None     Optional  Compute nodes to migrate.
-``storage_pools``        array    None     Optional  Storage pools to migrate.
-``parallel_total``       integer  6        Optional  The number of actions to
-                                                     be run in parallel in
-                                                     total. Set to ``-1``
-                                                     for no limit.
-``parallel_per_node``    integer  2        Optional  The number of actions to
-                                                     be run in parallel per
-                                                     compute node in one
-                                                     action plan. Set to
-                                                     ``-1`` for no limit.
-``parallel_per_pool``    integer  2        Optional  The number of actions to
-                                                     be run in parallel per
-                                                     storage pool. Set to
-                                                     ``-1`` for no limit.
-``priority``             object   None     Optional  List prioritizes instances
-                                                     and volumes.
-``with_attached_volume`` boolean  False    Optional  False: Instances will
-                                                     migrate after all volumes
-                                                     migrate.
-                                                     True: An instance will
-                                                     migrate after the
-                                                     attached volumes migrate.
-======================== ======== ======== ========= ==========================
+.. list-table::
+   :widths: 22 8 8 9 53
+   :header-rows: 1
+
+   * - parameter
+     - type
+     - default
+     - required
+     - description
+   * - ``compute_nodes``
+     - array
+     - None
+     - Optional
+     - Compute nodes to migrate.
+   * - ``storage_pools``
+     - array
+     - None
+     - Optional
+     - Storage pools to migrate.
+   * - ``parallel_total``
+     - integer
+     - 6
+     - Optional
+     - The number of actions to be run in parallel in total. Set to ``-1`` for
+       no limit.
+   * - ``parallel_per_node``
+     - integer
+     - 2
+     - Optional
+     - The number of actions to be run in parallel per compute node in one
+       action plan. Set to ``-1`` for no limit.
+   * - ``parallel_per_pool``
+     - integer
+     - 2
+     - Optional
+     - The number of actions to be run in parallel per storage pool. Set to
+       ``-1`` for no limit.
+   * - ``priority``
+     - object
+     - None
+     - Optional
+     - List prioritizes instances and volumes.
+   * - ``with_attached_volume``
+     - boolean
+     - False
+     - Optional
+     - False: Instances will migrate after all volumes migrate. True: An
+       instance will migrate after the attached volumes migrate.
 
 .. note::
    * All parameters in the table above have defaults and therefore the
@@ -108,44 +135,102 @@ parameter                type     default  required  description
 
 The elements of compute_nodes array are:
 
-============= ======= ======== ========= ========================
-parameter     type    default  required  description
-============= ======= ======== ========= ========================
-``src_node``  string  None     Required  Compute node from which
-                                         instances migrate.
-``dst_node``  string  None     Optional  Compute node to which
-                                         instances migrate.
-                                         If omitted, nova will
-                                         choose the destination
-                                         node automatically.
-============= ======= ======== ========= ========================
+.. list-table::
+   :widths: 25 9 9 10 47
+   :header-rows: 1
+
+   * - parameter
+     - type
+     - default
+     - required
+     - description
+   * - ``src_node``
+     - string
+     - None
+     - Required
+     - Compute node from which instances migrate.
+   * - ``dst_node``
+     - string
+     - None
+     - Optional
+     - Compute node to which instances migrate. If omitted, nova will choose
+       the destination node automatically.
+   * - ``disable_source_services``
+     - boolean
+     - False
+     - Optional
+     - Disable the source node's compute service before the migrations, so the
+       scheduler does not refill it mid-drain. Nodes already disabled are
+       skipped and re-enabling stays manual.
 
 The elements of storage_pools array are:
 
-============= ======= ======== ========= ========================
-parameter     type    default  required  description
-============= ======= ======== ========= ========================
-``src_pool``  string  None     Required  Storage pool from which
-                                         volumes migrate.
-``dst_pool``  string  None     Optional  Storage pool to which
-                                         volumes migrate.
-``src_type``  string  None     Optional  Source volume type.
-``dst_type``  string  None     Required  Destination volume type
-============= ======= ======== ========= ========================
+.. list-table::
+   :widths: 15 10 10 12 53
+   :header-rows: 1
+
+   * - parameter
+     - type
+     - default
+     - required
+     - description
+   * - ``src_pool``
+     - string
+     - None
+     - Required
+     - Storage pool from which volumes migrate.
+   * - ``dst_pool``
+     - string
+     - None
+     - Optional
+     - Storage pool to which volumes migrate.
+   * - ``src_type``
+     - string
+     - None
+     - Optional
+     - Source volume type.
+   * - ``dst_type``
+     - string
+     - None
+     - Required
+     - Destination volume type
 
 The elements of priority object are:
 
-================ ======= ======== ========= =====================
-parameter        type    default  Required  description
-================ ======= ======== ========= =====================
-``project``      array   None     Optional  Project names.
-``compute_node`` array   None     Optional  Compute node names.
-``storage_pool`` array   None     Optional  Storage pool names.
-``compute``      enum    None     Optional  Instance attributes.
-                                            |compute|
-``storage``      enum    None     Optional  Volume attributes.
-                                            |storage|
-================ ======= ======== ========= =====================
+.. list-table::
+   :widths: 18 10 10 12 50
+   :header-rows: 1
+
+   * - parameter
+     - type
+     - default
+     - required
+     - description
+   * - ``project``
+     - array
+     - None
+     - Optional
+     - Project names.
+   * - ``compute_node``
+     - array
+     - None
+     - Optional
+     - Compute node names.
+   * - ``storage_pool``
+     - array
+     - None
+     - Optional
+     - Storage pool names.
+   * - ``compute``
+     - enum
+     - None
+     - Optional
+     - Instance attributes. |compute|
+   * - ``storage``
+     - enum
+     - None
+     - Optional
+     - Volume attributes. |storage|
 
 .. |compute| replace:: ["vcpu_num", "mem_size", "disk_size", "created_at"]
 .. |storage| replace:: ["size", "created_at"]
@@ -189,6 +274,23 @@ How to use it ?
 
     $ openstack optimize audit create -a at1 \
       -p compute_nodes='[{"src_node": "s01", "dst_node": "d01"}]'
+
+To also disable the source node's compute service before the migrations, so
+the Nova scheduler does not place new instances onto a node being drained,
+set ``disable_source_services`` on the ``compute_nodes`` entry:
+
+.. code-block:: shell
+
+    $ openstack optimize audit create -a at1 \
+      -p compute_nodes='[{"src_node": "s01", "dst_node": "d01", \
+      "disable_source_services": true}]'
+
+.. note::
+   When ``disable_source_services`` is enabled, the strategy emits one
+   ``change_nova_service_state`` action per source node, ordered before the
+   migrations. Nodes already disabled are skipped, and the emitted actions
+   count toward the ``parallel_total`` and ``parallel_per_node`` limits.
+   Re-enabling the compute service after the drain stays a manual operation.
 
 .. note::
    * The Cinder model collector is not enabled by default.

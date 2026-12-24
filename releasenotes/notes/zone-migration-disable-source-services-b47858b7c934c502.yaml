@@ -1,0 +1,12 @@
+---
+features:
+  - |
+    The ``zone_migration`` strategy ``compute_nodes`` entries now accept an
+    optional ``disable_source_services`` boolean, default ``false``. When
+    ``true``, the strategy emits one ``change_nova_service_state`` action per
+    source node, ordered before the migrations, so the Nova scheduler does not
+    refill a node that is being drained. Nodes already disabled are skipped, a
+    node named by more than one entry is disabled once, and the emitted
+    actions count toward the ``parallel_total`` and ``parallel_per_node``
+    limits. Re-enabling the compute service after the drain stays a manual
+    operation.

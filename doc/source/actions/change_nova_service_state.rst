@@ -28,7 +28,7 @@ parameter                type   required description
                                          nova-compute service. Value should
                                          have ``watcher_`` prefix, such as
                                          ``watcher_disabled`` or
-                                         ``watcher_maintaining``
+                                         ``watcher_maintenance``
 ======================== ====== ======== ===================================
 
 Skipping conditions

@@ -111,7 +111,7 @@ class TestHostMaintenance(TestBaseStrategy):
                 'action_type': 'change_nova_service_state',
                 'input_parameters': {
                     'state': 'disabled',
-                    'disabled_reason': 'watcher_maintaining',
+                    'disabled_reason': 'watcher_maintenance',
                     'resource_id': 'Node_0',
                     'resource_name': 'hostname_0',
                 },
@@ -313,7 +313,7 @@ class TestHostMaintenance(TestBaseStrategy):
                     'resource_id': 'Node_2',
                     'resource_name': 'hostname_2',
                     'state': 'disabled',
-                    'disabled_reason': 'watcher_maintaining',
+                    'disabled_reason': 'watcher_maintenance',
                 },
             },
             {
@@ -703,7 +703,7 @@ class TestHostMaintenance(TestBaseStrategy):
                     'resource_id': node_0.uuid,
                     'resource_name': node_0.hostname,
                     'state': 'disabled',
-                    'disabled_reason': 'watcher_maintaining',
+                    'disabled_reason': 'watcher_maintenance',
                 },
             },
             {
@@ -748,7 +748,7 @@ class TestHostMaintenance(TestBaseStrategy):
                     'resource_id': node_0.uuid,
                     'resource_name': node_0.hostname,
                     'state': 'disabled',
-                    'disabled_reason': 'watcher_maintaining',
+                    'disabled_reason': 'watcher_maintenance',
                 },
             },
             {
@@ -837,7 +837,7 @@ class TestHostMaintenance(TestBaseStrategy):
                     'resource_id': node_0.uuid,
                     'resource_name': node_0.hostname,
                     'state': 'disabled',
-                    'disabled_reason': 'watcher_maintaining',
+                    'disabled_reason': 'watcher_maintenance',
                 },
             },
             {
