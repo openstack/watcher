@@ -36,6 +36,12 @@ openstack-request-id:
   in: header
   required: false
   type: string
+x-show-deleted:
+  description: >
+    Show soft-deleted records
+  in: header
+  required: false
+  type: boolean
 
 # Path
 action_ident:
