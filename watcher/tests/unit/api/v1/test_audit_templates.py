@@ -290,6 +290,35 @@ class TestListAuditTemplate(FunctionalTestWithSetup):
         next_marker = response['audit_templates'][-1]['uuid']
         self.assertIn(next_marker, response['next'])
 
+    def test_collection_links_keep_filters(self):
+        expected = []
+        for id_ in range(4):
+            matches = bool(id_ % 2)
+            audit_template = obj_utils.create_test_audit_template(
+                self.context,
+                id=id_,
+                uuid=utils.generate_uuid(),
+                name=f'My Audit Template {id_}',
+                goal_id=(self.fake_goal2 if matches else self.fake_goal1).id,
+                strategy_id=(
+                    self.fake_strategy2 if matches else self.fake_strategy1
+                ).id,
+            )
+            if matches:
+                expected.append(audit_template.uuid)
+
+        for path in ('/v1/audit_templates', '/v1/audit_templates/detail'):
+            for query in (
+                f'goal={self.fake_goal2.name}',
+                f'strategy={self.fake_strategy2.uuid}',
+            ):
+                audit_templates = self.get_all_pages(
+                    f'{path}?{query}&limit=1', 'audit_templates'
+                )
+                self.assertEqual(
+                    expected, [a['uuid'] for a in audit_templates]
+                )
+
     def test_filter_by_goal_uuid(self):
         for id_, goal_id in enumerate(
             itertools.chain.from_iterable(

@@ -409,6 +409,37 @@ class TestListAudit(api_base.FunctionalTest):
         next_marker = response['audits'][-1]['uuid']
         self.assertIn(next_marker, response['next'])
 
+    def test_collection_links_keep_filters(self):
+        goal2 = obj_utils.create_test_goal(
+            self.context, id=2, uuid=utils.generate_uuid(), name='goal2'
+        )
+        strategy1 = obj_utils.create_test_strategy(
+            self.context, id=2, uuid=utils.generate_uuid(), name='strategy1'
+        )
+        strategy2 = obj_utils.create_test_strategy(
+            self.context, id=3, uuid=utils.generate_uuid(), name='strategy2'
+        )
+        expected = []
+        for id_ in range(4):
+            matches = bool(id_ % 2)
+            audit = obj_utils.create_test_audit(
+                self.context,
+                id=id_,
+                uuid=utils.generate_uuid(),
+                name=f'My Audit {id_}',
+                goal_id=goal2.id if matches else 1,
+                strategy_id=strategy1.id if matches else strategy2.id,
+            )
+            if matches:
+                expected.append(audit.uuid)
+
+        for path in ('/v1/audits', '/v1/audits/detail'):
+            for query in ('goal=goal2', 'strategy=strategy1'):
+                audits = self.get_all_pages(
+                    f'{path}?{query}&limit=1', 'audits'
+                )
+                self.assertEqual(expected, [a['uuid'] for a in audits])
+
 
 class TestPatch(api_base.FunctionalTest):
     def setUp(self):

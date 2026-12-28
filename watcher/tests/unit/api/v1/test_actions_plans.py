@@ -422,6 +422,33 @@ class TestListActionPlan(api_base.FunctionalTest):
         next_marker = response['action_plans'][-1]['uuid']
         self.assertIn(next_marker, response['next'])
 
+    def test_collection_links_keep_filters(self):
+        audit2 = obj_utils.create_test_audit(
+            self.context, id=2, uuid=utils.generate_uuid(), name='My Audit 2'
+        )
+        strategy2 = obj_utils.create_test_strategy(
+            self.context, id=2, uuid=utils.generate_uuid(), name='strategy2'
+        )
+        expected = []
+        for id_ in range(4):
+            matches = bool(id_ % 2)
+            action_plan = obj_utils.create_test_action_plan(
+                self.context,
+                id=id_,
+                uuid=utils.generate_uuid(),
+                audit_id=audit2.id if matches else 1,
+                strategy_id=strategy2.id if matches else 1,
+            )
+            if matches:
+                expected.append(action_plan.uuid)
+
+        for path in ('/v1/action_plans', '/v1/action_plans/detail'):
+            for query in (f'audit_uuid={audit2.uuid}', 'strategy=strategy2'):
+                action_plans = self.get_all_pages(
+                    f'{path}?{query}&limit=1', 'action_plans'
+                )
+                self.assertEqual(expected, [a['uuid'] for a in action_plans])
+
 
 class TestDelete(api_base.FunctionalTest):
     def setUp(self):

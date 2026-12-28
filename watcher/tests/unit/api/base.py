@@ -290,6 +290,24 @@ class FunctionalTest(base.DbTestCase):
             response = response.json
         return response
 
+    def get_all_pages(self, path, collection):
+        """Follow next links and return the combined list.
+
+        :param path: Initial request path, including /v1 and the query.
+        :param collection: Response key containing the items.
+        """
+        items = []
+        resource = urlparse.urlsplit(path).path
+        seen = set()
+        while path:
+            self.assertNotIn(path, seen)
+            seen.add(path)
+            self.assertEqual(resource, urlparse.urlsplit(path).path)
+            response = self.get_json(path, path_prefix='')
+            items.extend(response[collection])
+            path = response.get('next')
+        return items
+
     def validate_link(self, link, bookmark=False):
         """Checks if the given link can get correct data."""
         # removes the scheme and net location parts of the link

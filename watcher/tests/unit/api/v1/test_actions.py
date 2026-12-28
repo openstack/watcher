@@ -616,6 +616,37 @@ class TestListAction(api_base.FunctionalTest):
         response = self.get_json('/actions')
         self.assertEqual(3, len(response['actions']))
 
+    def test_collection_links_keep_filters(self):
+        audit2 = obj_utils.create_test_audit(
+            self.context, id=2, uuid=utils.generate_uuid(), name='My Audit 2'
+        )
+        action_plan2 = obj_utils.create_test_action_plan(
+            self.context, id=2, uuid=utils.generate_uuid(), audit_id=audit2.id
+        )
+        expected = []
+        for id_ in range(4):
+            matches = bool(id_ % 2)
+            action = obj_utils.create_test_action(
+                self.context,
+                id=id_,
+                uuid=utils.generate_uuid(),
+                action_plan_id=(
+                    action_plan2 if matches else self.action_plan
+                ).id,
+            )
+            if matches:
+                expected.append(action.uuid)
+
+        for path in ('/v1/actions', '/v1/actions/detail'):
+            for query in (
+                f'action_plan_uuid={action_plan2.uuid}',
+                f'audit_uuid={audit2.uuid}',
+            ):
+                actions = self.get_all_pages(
+                    f'{path}?{query}&limit=1', 'actions'
+                )
+                self.assertEqual(expected, [a['uuid'] for a in actions])
+
 
 class TestPatchAction(api_base.FunctionalTest):
     def setUp(self):
