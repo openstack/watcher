@@ -18,6 +18,7 @@ from unittest import mock
 from watcher.common import exception
 from watcher.decision_engine.datasources import manager
 from watcher.decision_engine.model import model_root
+from watcher.decision_engine.model.collector import base as collector_base
 from watcher.decision_engine.strategy import strategies
 from watcher.tests.unit import base
 from watcher.tests.unit.decision_engine.model import faker_cluster_state
@@ -35,6 +36,7 @@ class TestBaseStrategy(base.TestCase):
             "compute_model",
             new_callable=mock.PropertyMock,
         )
+        self.p_c_model = p_c_model
         self.m_c_model = p_c_model.start()
         self.addCleanup(p_c_model.stop)
 
@@ -130,16 +132,22 @@ class TestBaseStrategyException(TestBaseStrategy):
             exception.ClusterStateNotDefined, self.strategy.execute
         )
 
-    def test_exception_stale_cdm(self):
-        self.fake_c_cluster.set_cluster_data_model_as_stale()
-        self.m_c_model.return_value = self.fake_c_cluster.cluster_data_model
+    @mock.patch.object(
+        collector_base.BaseClusterDataModelCollector,
+        'get_latest_cluster_data_model',
+    )
+    def test_exception_stale_cdm(self, mock_get_model):
+        # A stale model must be reported as ClusterStateStale, not
+        # ClusterStateNotDefined. This exercises the real compute_model
+        # property, so the compute_model PropertyMock is stopped for this
+        # test.
+        self.p_c_model.stop()
+        self.addCleanup(self.p_c_model.start)
 
-        self.assertRaises(
-            # TODO(Dantali0n) This should return ClusterStale,
-            #  improve set_cluster_data_model_as_stale().
-            exception.ClusterStateNotDefined,
-            self.strategy.execute,
-        )
+        self.strategy = strategies.DummyStrategy(config=mock.Mock())
+        mock_get_model.return_value = model_root.ModelRoot(stale=True)
+
+        self.assertRaises(exception.ClusterStateStale, self.strategy.execute)
 
 
 class TestBaseStrategyGetters(TestBaseStrategy):

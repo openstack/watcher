@@ -135,8 +135,14 @@ class StorageScope(base.BaseScope):
 
     def get_scoped_model(self, cluster_model):
         """Leave only nodes, pools and volumes proposed in the audit scope"""
-        if not cluster_model:
+        if cluster_model is None:
             return None
+
+        # A stale model is empty and cannot be scoped. Return it unchanged
+        # so consumers can detect the stale state and fail with
+        # ClusterStateStale instead of ClusterStateNotDefined.
+        if cluster_model.stale:
+            return cluster_model
 
         allowed_nodes = []
         # None while no volume_types rule is found. A volume_types rule

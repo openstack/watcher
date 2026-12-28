@@ -23,6 +23,7 @@ from jsonschema import validators
 from watcher.api.controllers.v1 import audit_template
 from watcher.common import exception
 from watcher.common import nova_helper
+from watcher.decision_engine.model import model_root
 from watcher.decision_engine.scope import compute
 from watcher.tests.unit import base
 from watcher.tests.unit.decision_engine.model import faker_cluster_state
@@ -61,6 +62,22 @@ class TestComputeScope(base.TestCase):
         model = self.fake_cluster.generate_scenario_1()
         compute.ComputeScope([], mock.Mock()).get_scoped_model(model)
         assert not mock_zone_list.called
+
+    @mock.patch.object(nova_helper.NovaHelper, 'get_service_list')
+    def test_get_scoped_model_stale_is_returned_unchanged(self, mock_svc):
+        # A stale model is empty and cannot be scoped; it must be returned
+        # unchanged so strategies can raise ClusterStateStale instead of
+        # ClusterStateNotDefined (bug 2193987).
+        model = model_root.ModelRoot(stale=True)
+        scope = [{'compute': [{'host_aggregates': [{'name': 'agg'}]}]}]
+
+        result = compute.ComputeScope(scope, mock.Mock()).get_scoped_model(
+            model
+        )
+
+        self.assertIs(model, result)
+        self.assertTrue(result.stale)
+        assert not mock_svc.called
 
     def test_storage_only_scope_does_not_filter_compute_model(self):
         model = self.fake_cluster.generate_scenario_1()
