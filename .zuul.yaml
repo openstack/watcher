@@ -85,6 +85,8 @@
       - openstack/watcher-tempest-plugin
       - openstack/tempest
     irrelevant-files: &irrelevant_files
+      - ^\.gitignore$
+      - ^\.gitreview$
       - ^test-requirements\.txt$
       - ^.*\.rst$
       - ^api-ref/.*$
