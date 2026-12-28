@@ -225,14 +225,13 @@ class ContinuousAuditHandler(base.AuditHandler):
                         old_run_time = audit.next_run_time
                         current = timeutils.utcnow()
                         if old_run_time < current:
-                            delta = datetime.timedelta(
-                                seconds=(
-                                    int(audit.interval)
-                                    - (current - old_run_time).seconds
-                                    % int(audit.interval)
-                                )
+                            interval = datetime.timedelta(
+                                seconds=int(audit.interval)
                             )
-                            audit.next_run_time = current + delta
+                            elapsed = current - old_run_time
+                            audit.next_run_time = current + (
+                                interval - elapsed % interval
+                            )
                         next_run_time = audit.next_run_time
                     # if audit is new one
                     else:
