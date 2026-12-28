@@ -26,7 +26,12 @@ GLANCE_HOSTPORT=${SERVICE_HOST}:9292
 DATABASE_TYPE=mysql
 
 # Enable services (including neutron)
-ENABLED_SERVICES=n-cpu,n-api-meta,c-vol,q-agt,placement-client
+ENABLED_SERVICES=dstat
+ENABLED_SERVICES+=n-cpu,placement-client
+ENABLED_SERVICES+=,ovn-controller,ovs-vswitchd,ovsdb-server
+ENABLED_SERVICES+=,q-ovn-agent
+# c-vol is enabled also in compute to set up multiple backends
+ENABLED_SERVICES+=,c-vol
 
 NOVA_VNC_ENABLED=True
 NOVNCPROXY_URL="http://$SERVICE_HOST:6080/vnc_auto.html"
