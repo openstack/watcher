@@ -15,12 +15,6 @@ DB_ROOT_PW=${MYSQL_ROOT_PW:-insecure_slave}
 DB_USER=openstack_citest
 DB_PW=openstack_citest
 
-function is_rhel9 {
-    [ -f /usr/bin/dnf ] && \
-        cat /etc/*release | grep -q -e "Red Hat" -e "CentOS" -e "CloudLinux" && \
-        cat /etc/*release | grep -q 'release 9'
-}
-
 function is_rhel10 {
     [ -f /usr/bin/dnf ] && \
         cat /etc/*release | grep -q -e "Red Hat" -e "CentOS" -e "CloudLinux" && \
@@ -33,7 +27,7 @@ function set_conf_line { # file regex value
             echo '$3' >> $1"
 }
 
-if is_rhel9 || is_rhel10; then
+if is_rhel10; then
     # mysql needs to be started on centos/rhel
     sudo systemctl restart mariadb.service
 fi
