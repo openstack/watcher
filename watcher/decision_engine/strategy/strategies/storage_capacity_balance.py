@@ -210,14 +210,15 @@ class StorageCapacityBalance(base.WorkloadStabilizationBaseStrategy):
             total_cap = float(pool.total_capacity_gb)
             allocated = float(pool.allocated_capacity_gb)
             ratio = pool.max_over_subscription_ratio
-            if total_cap * ratio < allocated + float(volume.size):
+            volume_size = float(volume.size)
+            if total_cap * ratio < allocated + volume_size:
                 LOG.info("pool %s allocated over", pool.name)
                 continue
-            free_cap = float(pool.free_capacity_gb) - float(volume.size)
+            free_cap = float(pool.free_capacity_gb) - volume_size
             if free_cap > (1 - threshold) * total_cap:
                 target_pool_name = pool.name
-                index = self.dest_pools.index(pool)
-                self.dest_pools[index].free_capacity_gb = free_cap
+                pool.free_capacity_gb = free_cap
+                pool.allocated_capacity_gb = allocated + volume_size
                 LOG.info(
                     "volume: get pool %s for vol %s",
                     target_pool_name,
@@ -276,16 +277,17 @@ class StorageCapacityBalance(base.WorkloadStabilizationBaseStrategy):
             total_cap = float(pool.total_capacity_gb)
             allocated = float(pool.allocated_capacity_gb)
             ratio = pool.max_over_subscription_ratio
-            if total_cap * ratio < allocated + float(volume.size):
+            volume_size = float(volume.size)
+            if total_cap * ratio < allocated + volume_size:
                 LOG.info("pool %s allocated over", pool.name)
                 continue
-            free_cap = float(pool.free_capacity_gb) - float(volume.size)
+            free_cap = float(pool.free_capacity_gb) - volume_size
             if free_cap > (1 - threshold) * total_cap:
                 target_type = self.check_pool_type(volume, pool)
                 if target_type is None:
                     continue
-                index = self.dest_pools.index(pool)
-                self.dest_pools[index].free_capacity_gb = free_cap
+                pool.free_capacity_gb = free_cap
+                pool.allocated_capacity_gb = allocated + volume_size
                 LOG.info(
                     "volume: get type %s for vol %s", target_type, volume.name
                 )

@@ -261,6 +261,53 @@ class TestStorageCapacityBalance(
         target_pool = self.strategy.retype_fit(self.fake_vol5, 0.60)
         self.assertIsNone(target_pool)
 
+    def test_get_actions_respects_allocated_capacity_for_retypes(self):
+        self.fake_pool1.free_capacity_gb = 90.0
+        self.fake_pool1.allocated_capacity_gb = 95.0
+        self.fake_pool2.free_capacity_gb = 10.0
+        self.strategy.dest_pools = [self.fake_pool1]
+        volumes = [
+            self.create_openstacksdk_volume(
+                id=f'922d4762-0bc5-4b30-9cb9-48ab644dd86{i}',
+                size=4,
+                volume_type='type2',
+                host=self.fake_pool2.name,
+            )
+            for i in (1, 2)
+        ]
+
+        retypes, migrations = self.strategy.get_actions(
+            self.fake_pool2, volumes, 0.80
+        )
+
+        self.assertEqual({volumes[0].id: 'type1'}, retypes)
+        self.assertEqual({}, migrations)
+        self.assertEqual(99.0, self.fake_pool1.allocated_capacity_gb)
+        self.assertEqual(86.0, self.fake_pool1.free_capacity_gb)
+
+    def test_get_actions_respects_allocated_capacity_for_migrations(self):
+        self.fake_pool1.free_capacity_gb = 90.0
+        self.fake_pool1.allocated_capacity_gb = 95.0
+        self.fake_pool2.free_capacity_gb = 10.0
+        self.strategy.dest_pools = [self.fake_pool1]
+        volumes = [
+            self.create_openstacksdk_volume(
+                id=f'922d4762-0bc5-4b30-9cb9-48ab644dd86{i}',
+                size=4,
+                volume_type=None,
+                host=self.fake_pool2.name,
+            )
+            for i in (1, 2)
+        ]
+
+        retypes, migrations = self.strategy.get_actions(
+            self.fake_pool2, volumes, 0.80
+        )
+
+        self.assertEqual({}, retypes)
+        self.assertEqual({volumes[0].id: self.fake_pool1.name}, migrations)
+        self.assertEqual(99.0, self.fake_pool1.allocated_capacity_gb)
+
     def test_execute(self):
         self.strategy.input_parameters.update({'volume_threshold': 45.0})
         self.strategy.config.ex_pools = "local_vstorage"
@@ -268,12 +315,14 @@ class TestStorageCapacityBalance(
         self.assertEqual(len(solution.actions), 1)
 
         self.fake_pool1.free_capacity_gb = 60.0
+        self.fake_pool1.allocated_capacity_gb = 90.0
         self.strategy.input_parameters.update({'volume_threshold': 50.0})
         solution = self.strategy.execute()
         self.assertEqual(len(solution.actions), 2)
 
         self.fake_pool1.free_capacity_gb = 60.0
+        self.fake_pool1.allocated_capacity_gb = 90.0
         self.strategy.input_parameters.update({'volume_threshold': 60.0})
 
         solution = self.strategy.execute()
-        self.assertEqual(len(solution.actions), 3)
+        self.assertEqual(len(solution.actions), 2)
