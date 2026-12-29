@@ -160,17 +160,20 @@ In order to create a new efficacy specification, you have to:
     the latter.
   * Each indicator specification should have a **unique name** which should be
     a valid Python variable name.
-  * They should implement the :py:attr:`~.EfficacySpecification.schema`
-    abstract property by returning a :py:class:`~.voluptuous.Schema` instance.
+  * They should implement the :py:attr:`~.IndicatorSpecification.schema`
+    abstract property by returning a `JSON Schema`_ as a Python dictionary.
     This schema is the contract the strategy will have to comply with when
     setting the value associated to the indicator specification within its
     solution (see the :ref:`architecture of Watcher
     <sequence_diagrams_create_and_launch_audit>` for more information on
     the audit execution workflow).
 
-- Implement the :py:meth:`~.EfficacySpecification.get_global_efficacy` method:
-  it should compute the global efficacy for the goal it achieves based on the
-  efficacy indicators you just defined.
+- Implement the
+  :py:meth:`~.EfficacySpecification.get_global_efficacy_indicator` method:
+  it should compute the global efficacy indicators for the goal it achieves
+  based on the efficacy indicators you just defined, and return them as a list.
+
+.. _JSON Schema: https://json-schema.org/
 
 Here below is an example of an efficacy specification containing one indicator
 specification:
@@ -183,7 +186,7 @@ specification:
     from watcher.decision_engine.solution import efficacy
 
 
-    class IndicatorExample(IndicatorSpecification):
+    class IndicatorExample(indicators.IndicatorSpecification):
         def __init__(self):
             super(IndicatorExample, self).__init__(
                 name="indicator_example",
@@ -193,7 +196,7 @@ specification:
 
         @property
         def schema(self):
-            return voluptuous.Schema(voluptuous.Range(min=0), required=True)
+            return {"type": "integer", "minimum": 0}
 
 
     class UnclassifiedStrategySpecification(efficacy_base.EfficacySpecification):
@@ -201,16 +204,17 @@ specification:
         def get_indicators_specifications(self):
             return [IndicatorExample()]
 
-        def get_global_efficacy(self, indicators_map):
-            return efficacy.Indicator(
-              name="global_efficacy_indicator",
-              description="Example of global efficacy indicator",
-              unit="%",
-              value=indicators_map.indicator_example % 100)
+        def get_global_efficacy_indicator(self, indicators_map):
+            return [efficacy.Indicator(
+                name="global_efficacy_indicator",
+                description="Example of global efficacy indicator",
+                unit="%",
+                value=indicators_map.indicator_example % 100)]
 
 
 To get a better understanding on how to implement an efficacy specification,
-have a look at :py:class:`~.ServerConsolidationSpecification`.
+have a look at
+:py:class:`watcher.decision_engine.goal.efficacy.specs.ServerConsolidation`.
 
 Also, if you want to see a concrete example of an indicator specification,
 have a look at :py:class:`~.ReleasedComputeNodesCount`.
