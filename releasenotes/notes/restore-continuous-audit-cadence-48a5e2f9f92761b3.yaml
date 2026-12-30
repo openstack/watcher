@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    Continuous audits with a fixed interval now resume on their original
+    schedule when the decision engine restarts at least a day after a
+    scheduled run. Previously, ignoring whole days of elapsed time could
+    shift the next run when the interval did not divide evenly into a day.
+    See `bug 2194358 <https://bugs.launchpad.net/watcher/+bug/2194358>`_.

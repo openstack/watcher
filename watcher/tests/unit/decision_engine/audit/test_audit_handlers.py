@@ -374,19 +374,22 @@ class TestContinuousAuditHandler(base.DbTestCase):
     ):
         audit_handler = continuous.ContinuousAuditHandler()
         mock_list.return_value = self.audits
-        self.audits[0].next_run_time = (
-            datetime.datetime.now() - datetime.timedelta(seconds=1800)
-        )
+        now = datetime.datetime(2026, 1, 2)
+        self.audits[0].interval = "25200"  # Seven hours
+        self.audits[0].next_run_time = now - datetime.timedelta(days=1)
         mock_jobs.return_value = mock.MagicMock()
         m_engine.return_value = mock.MagicMock()
         m_add_job.return_value = mock.MagicMock()
 
-        audit_handler.launch_audits_periodically()
+        with mock.patch.object(timeutils, "utcnow", return_value=now):
+            audit_handler.launch_audits_periodically()
         m_service.assert_called()
         m_engine.assert_called()
         m_add_job.assert_called()
         mock_jobs.assert_called()
-        self.assertIsNotNone(self.audits[0].next_run_time)
+        self.assertEqual(
+            now + datetime.timedelta(hours=4), self.audits[0].next_run_time
+        )
         self.assertIsNone(self.audits[1].next_run_time)
 
     @mock.patch.object(objects.service.Service, 'list')
