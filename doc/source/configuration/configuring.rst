@@ -377,6 +377,48 @@ own storage driver using whatever technology you want.
 For more information : https://wiki.openstack.org/wiki/Gnocchi
 
 
+.. _cluster_data_model_sync:
+
+Cluster data model synchronization
+==================================
+
+The Decision Engine keeps its :ref:`cluster data models
+<cluster_data_model_definition>` in memory, and the strategies use them to
+propose solutions. There are two mechanisms that keep the models up to date:
+
+- **Notifications**: Watcher updates the models as soon as it receives the
+  notifications that Nova and Cinder emit when their resources change. This is
+  the primary way to keep the models current.
+- **Periodic synchronization**: each collector rebuilds its whole model when
+  the Decision Engine starts, and then once per ``period``, which is 3600
+  seconds by default. This adds the data that the notifications do not include,
+  and repairs the model if a notification was missed.
+
+.. warning::
+
+   Always enable the notifications when using Watcher in production. Without
+   them, a change in the cluster is not visible to Watcher until the next
+   periodic synchronization. Audits that run in the meantime use an outdated
+   model, and can propose wrong solutions or fail.
+
+To enable the notifications, configure Nova, Cinder and Watcher as described in
+the next sections.
+
+If the notifications cannot be enabled, reduce the ``period`` of the
+collectors, and keep it shorter than the interval of the continuous audits. A
+short period increases the load on the Nova, Placement and Cinder APIs, because
+the whole model is rebuilt each time::
+
+    [watcher_cluster_data_model_collectors.compute]
+    period = 900
+
+    [watcher_cluster_data_model_collectors.storage]
+    period = 900
+
+The ``baremetal`` collector (deprecated, to be removed in the 2027.2 release)
+does not support notifications, so its model is only updated by the periodic
+synchronization.
+
 Configure Nova Notifications
 ============================
 
@@ -413,7 +455,7 @@ Cinder emits notifications on the ``notifications`` topic, in the openstack
 control exchange (as it can be seen in the `Cinder conf`_).
 
   * In the file ``/etc/cinder/cinder.conf``, the value of driver in the section
-    ``[oslo_messaging_notifications]`` can't be noop.
+    ``[oslo_messaging_notifications]`` can't be noop ::
 
       [oslo_messaging_notifications]
       driver = messagingv2
