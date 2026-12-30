@@ -148,7 +148,8 @@ This example creates a continuous audit that runs every 5 minutes indefinitely
 
 .. note::
 
-   If you don't enable `notification-based`_ cluster model synchronization,
+   If you don't enable :ref:`notification-based <cluster_data_model_sync>`
+   cluster model synchronization,
    make sure the audit interval is longer than the cluster data model
    collector period configured in the ``watcher.conf``:
 
@@ -165,8 +166,6 @@ This example creates a continuous audit that runs every 5 minutes indefinitely
 
    Otherwise, outdated cluster model may be used during audit execution,
    leading to suboptimal or incorrect optimization decisions.
-
-.. _`notification-based`: https://docs.openstack.org/watcher/latest/configuration/configuring.html#configure-nova-notifications
 
 Using Cron Expression
 ----------------------

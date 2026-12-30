@@ -196,8 +196,10 @@ In order to compute the potential :ref:`Solution <solution_definition>` for the
 Audit, the :ref:`Strategy <strategy_definition>` relies on different sets of
 data:
 
-- :ref:`Cluster data models <cluster_data_model_definition>` that are
-  periodically synchronized through pluggable cluster data model collectors.
+- :ref:`Cluster data models <cluster_data_model_definition>` that are built
+  by pluggable cluster data model collectors, and kept up to date by
+  notifications and a periodic synchronization (see
+  :ref:`cluster_data_model_sync`).
   These models contain the current state of various
   :ref:`Managed resources <managed_resource_definition>` (e.g., the data stored
   in the Nova database). These models gives a strategy the ability to reason on
