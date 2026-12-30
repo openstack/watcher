@@ -32,7 +32,12 @@ class ExceptionPayload(notificationbase.NotificationPayloadBase):
 
     @classmethod
     def from_exception(cls, fault=None):
-        fault = fault or sys.exc_info()[1]
+        if fault is None:
+            fault = sys.exc_info()[1]
+        if fault is None:
+            # There is no exception to report, for example when an action
+            # plan is marked as FAILED because one of its actions failed.
+            return None
         trace = inspect.trace()[-1]
         # TODO(gibi): apply strutils.mask_password on exception_message and
         # consider emitting the exception_message only if the safe flag is
