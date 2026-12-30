@@ -130,6 +130,17 @@ class TestNoisyNeighbor(TestBaseStrategy):
         num_migrations = actions_counter.get("migrate", 0)
         self.assertEqual(1, num_migrations)
 
+    def test_execute_uses_node_hostnames(self):
+        self.strategy.cache_threshold = 35
+        self.strategy.input_parameters.update({"period": 100})
+        model = self.fake_c_cluster.generate_scenario_7_with_2_nodes()
+        self.m_c_model.return_value = model
+        solution = self.strategy.execute()
+        self.assertEqual(1, len(solution.actions))
+        parameters = solution.actions[0]['input_parameters']
+        self.assertEqual('hostname_1', parameters['source_node'])
+        self.assertEqual('hostname_0', parameters['destination_node'])
+
     def test_check_parameters(self):
         model = self.fake_c_cluster.generate_scenario_3_with_2_nodes()
         self.m_c_model.return_value = model

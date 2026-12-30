@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    The ``outlet_temperature`` and ``noisy_neighbor`` strategies now use
+    compute service hostnames for the source and destination of live
+    migrations. Previously, the applier skipped the action when the source
+    node UUID did not match the instance's current host. For more details,
+    see `bug 2167871 <https://bugs.launchpad.net/watcher/+bug/2167871>`_.
