@@ -21,17 +21,9 @@ Based on pecan.middleware.errordocument
 
 import contextlib
 
-from xml import etree as et
-
-import webob
-
-from oslo_log import log
 from oslo_serialization import jsonutils
 
 from watcher._i18n import _
-
-
-LOG = log.getLogger(__name__)
 
 
 class ParsableErrorMiddleware:
@@ -71,40 +63,15 @@ class ParsableErrorMiddleware:
 
         app_iter = self.app(environ, replacement_start_response)
         if (state['status_code'] // 100) not in (2, 3):
-            req = webob.Request(environ)
-            if (
-                req.accept.best_match(['application/json', 'application/xml'])
-                == 'application/xml'
-            ):
-                try:
-                    # simple check xml is valid
-                    body = [
-                        et.ElementTree.tostring(
-                            et.ElementTree.Element(
-                                'error_message', text='\n'.join(app_iter)
-                            )
-                        )
-                    ]
-                except et.ElementTree.ParseError as err:
-                    LOG.error('Error parsing HTTP response: %s', err)
-                    body = [
-                        '<error_message>{}</error_message>'.format(
-                            state['status_code']
-                        )
-                    ]
-                state['headers'].append(('Content-Type', 'application/xml'))
-            else:
-                err_message = b''.join(app_iter).decode('utf-8')
-                with contextlib.suppress(ValueError):
-                    # WSME encodes error bodies as JSON before they reach here;
-                    # decode first to avoid double-encoding in dumps().
-                    err_message = jsonutils.loads(err_message)
-                body = [
-                    jsonutils.dumps({'error_message': err_message}).encode(
-                        'utf-8'
-                    )
-                ]
-                state['headers'].append(('Content-Type', 'application/json'))
+            err_message = b''.join(app_iter).decode('utf-8')
+            with contextlib.suppress(ValueError):
+                # WSME encodes error bodies as JSON before they reach here;
+                # decode first to avoid double-encoding in dumps().
+                err_message = jsonutils.loads(err_message)
+            body = [
+                jsonutils.dumps({'error_message': err_message}).encode('utf-8')
+            ]
+            state['headers'].append(('Content-Type', 'application/json'))
             state['headers'].append(('Content-Length', str(len(body[0]))))
         else:
             body = app_iter
