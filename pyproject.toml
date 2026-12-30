@@ -6,7 +6,7 @@ build-backend = "pbr.build"
 name = "python-watcher"
 description = "OpenStack Watcher provides a flexible and scalable resource optimization service for multi-tenant OpenStack-based clouds."
 readme = {file = "README.rst", content-type = "text/x-rst"}
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
 requires-python = ">=3.11"
 authors = [
     {name = "OpenStack", email = "openstack-discuss@lists.openstack.org"},
@@ -15,7 +15,6 @@ classifiers = [
     "Environment :: OpenStack",
     "Intended Audience :: Information Technology",
     "Intended Audience :: System Administrators",
-    "License :: OSI Approved :: Apache Software License",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python",
     "Programming Language :: Python :: Implementation :: CPython",
